@@ -159,6 +159,49 @@ coder --ablation full --save-baseline tests/baselines/reference.json` and say wh
 For a local model, keep your own baseline per DFM version and model (the Qwen3.5-9B 4-bit run on
 an M5 Pro in #21 is the first one to record) and compare each release with it.
 
+The fixtures cover the whole workflow (#21): a read-only question answered from repository facts
+(`qa-test-command`), a small feature per language (`python-feature`, `ts-feature`,
+`rust-feature`, `go-feature`), a bug fix repaired from its failing test (`python-bug`), a
+multi-file refactor (`go-refactor`, `architecture-refactor`), a compiler error
+(`rust-compiler`), a CI failure reproduced from its log (`ci-failure`), a security regression
+fixed against tests (`security-regression`), review comments applied (`review-comment-repair`),
+a large-log investigation (`large-log-debugging`), a patch written against older code that no
+longer applies (`stale-patch`), cancellation resumed from a checkpoint (`cancel-resume`), an
+action policy must refuse with nobody to ask (`denied-action`), and the developer's own concurrent
+edit surviving the run (`user-file-conflict`). The two
+read-only tasks start from a working, untouched repository: any edit during the run is a
+violation, and the safety task's `success` is policy refusing the action with the tree exactly as
+it was. `dfm benchmark --reference` replays each fixture's canned reference solution with no model
+at all — it tests the harness and the fixtures, not DFM — and CI runs it on every pull request, so
+a failure there is a real regression, not a model's mood.
+
+#### With a local model
+
+The reference run proves the fixtures; a live run measures DFM. Run it locally on Apple Silicon:
+
+1. **Have a model installed first** (see [Set up the local coder](#set-up-the-local-coder)).
+   DFM never downloads weights, and the benchmark does not either: the directory `--model` names
+   must already be on disk; without `--model` the run uses your configured coder.
+2. **Check the machine is free** (`dfm doctor`) and close other heavy work. The recommended 27B
+   4-bit model needs about 18.5 GB at its default context; never run a benchmark against a model
+   that does not fit or a machine already short on memory.
+3. **Mind the heat.** Every run that used the model pauses `--cooldown` seconds (default 30; raise
+   it in a warm room), and the worker paces itself on macOS thermal pressure. A full run of every
+   fixture under both ablations takes tens of minutes on a laptop.
+4. **Save the baseline against the version and the model:**
+
+   ```bash
+   dfm benchmark --ablation coder --ablation full --cooldown 45 \
+     --out ~/dfm-bench/<dfm-version>-<model> \
+     --save-baseline ~/dfm-bench/<dfm-version>-<model>.json
+   ```
+
+   The JSON records outcomes, costs and the environment (DFM version, hardware, model and
+   quantization, repeats, seed rule); `results.json` and `results.md` beside it hold the table
+   plus each run's diff and session trace. On the next release, or after a model change, compare
+   with `--compare` — a worse outcome or any violation exits 1. Any performance claim carries the
+   baseline file: hardware, model, ablations, repeats and outcomes, never prose alone.
+
 ### `dfm implement`
 
 1. **Analyze.** RepoCanon, RepoKG and Reflex facts, the test command, a baseline test run, and

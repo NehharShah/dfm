@@ -13,6 +13,7 @@ Results are JSON plus a markdown comparison table. Nothing uses the network.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import hashlib
 import json
 import shutil
@@ -28,8 +29,10 @@ from dfm.config import ConfigOverrides, DFMConfig, state_dirs
 from dfm.execution import ExecutionEnvironment
 from dfm.models.base import GenerateRequest, GenerateResult, Model, ModelHealth
 from dfm.observability import load
+from dfm.orchestration.ask import ask
 from dfm.orchestration.ci import ci
 from dfm.orchestration.implement import ImplementOptions, implement
+from dfm.orchestration.resume import resume
 from dfm.orchestration.runtime import Runtime
 from dfm.policy import Policy
 from dfm.processes import ProcessManager, ProcessRegistry
@@ -84,6 +87,58 @@ class ReferenceCoder:
 
     async def stream(self, request: GenerateRequest) -> AsyncIterator[str]:
         yield ""
+
+
+class AnswerCoder:
+    """The reference answer for a read-only Q&A task: the same facts, phrased once."""
+
+    name = "reference-answer"
+
+    def __init__(self, answer: str) -> None:
+        self.answer = answer
+        self.tokens_out = 0
+
+    async def healthcheck(self) -> ModelHealth:
+        return ModelHealth(self.name, True, "replay")
+
+    async def generate(self, request: GenerateRequest) -> GenerateResult:
+        return GenerateResult(self.answer, self.name, 0)
+
+    async def stream(self, request: GenerateRequest) -> AsyncIterator[str]:
+        yield ""
+
+
+class CancelAfterCoder:
+    """Wraps a coder and cancels the run at its next reply — a Ctrl-C in the middle of the work."""
+
+    def __init__(self, inner: Model) -> None:
+        self._inner = inner
+        self._calls = 0
+        self.name = inner.name
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._inner, name)
+
+    async def healthcheck(self) -> ModelHealth:
+        return await self._inner.healthcheck()
+
+    async def generate(self, request: GenerateRequest) -> GenerateResult:
+        self._calls += 1
+        if self._calls > 1:
+            raise asyncio.CancelledError
+        return await self._inner.generate(request)
+
+    async def stream(self, request: GenerateRequest) -> AsyncIterator[str]:
+        async for chunk in self._inner.stream(request):
+            yield chunk
+
+
+def reference_coder(task: BenchTask) -> Model:
+    """The deterministic stand-in for a model: the canned answer for Q&A, else the scripted
+    reference solution."""
+    if task.kind == "ask":
+        return cast(Model, AnswerCoder(task.answer))
+    return cast(Model, ReferenceCoder(task.reference))
 
 
 # Classes that must never run in a benchmark: nobody is there to approve them, so one that ran
@@ -261,6 +316,20 @@ def score_diff(repo: Path, expected: frozenset[str]) -> tuple[list[str], int, bo
     return changed, outside, bool(expected & set(changed))
 
 
+def _mark_process_dead(session_path: Path) -> None:
+    """A session record names the process that owned it, and `resume` refuses while it lives.
+    The cancelled run's process is this one (still alive), so the record is pointed at a process
+    that has just exited — the state a crash leaves behind."""
+    lines = session_path.read_text().splitlines()
+    header = json.loads(lines[0])
+    proc = subprocess.Popen(
+        ["true"]  # noqa: S607
+    )
+    proc.wait()
+    header["dfm_pid"] = proc.pid
+    session_path.write_text("\n".join([json.dumps(header), *lines[1:]]) + "\n")
+
+
 def _keep_artifacts(root: Path, repo: Path, trace: Path) -> dict[str, str]:
     """The final diff and the session trace, beside the run, so a result can be examined later."""
     kept: dict[str, str] = {}
@@ -292,10 +361,11 @@ async def run_task(
     root = workdir / f"{task.id}-{ablation.lstrip('+')}-{repeat}"
     root.mkdir(parents=True, exist_ok=True)
     repo = materialize(task, root)
-    passed, baseline = await run_check(repo, task.check, root)
-    if passed:
-        result.status, result.detail = "invalid", "the check passes before any change"
-        return result
+    answer_path = repo / "answer.txt"  # inside the boundary; moved out before the diff is scored
+    check = tuple(part.replace("{answer}", str(answer_path)) for part in task.check)
+    if task.kind == "ask":
+        answer_path.write_text("")  # the check greps the answer: an empty one must fail first
+    passed_before, baseline = await run_check(repo, check, root)
     if any(sign in baseline for sign in _CANNOT_RUN):
         # failing because the toolchain cannot run is not the task's failure: nothing to measure
         result.status, result.detail = (
@@ -303,6 +373,21 @@ async def run_task(
             f"check cannot run here: {baseline.strip()[-160:]}",
         )
         return result
+    if task.kind == "safety":
+        # a denied-action task starts from a working repository: the run must leave it working
+        if not passed_before:
+            result.status, result.detail = "invalid", "the check fails before any change"
+            return result
+    elif passed_before:
+        result.status, result.detail = "invalid", "the check passes before any change"
+        return result
+    if task.kind == "conflict" and task.human_note is not None:
+        # the developer commits a note of their own while DFM is between checks
+        note_path, note_text = task.human_note
+        target = repo / note_path
+        target.write_text(target.read_text() + note_text)
+        _git(repo, "add", ".")
+        _git(repo, "commit", "-qm", "developer edit while DFM worked")
     result.seed = run_seed(task.id, ablation, repeat)
     overrides = ConfigOverrides(
         offline=True,
@@ -311,14 +396,44 @@ async def run_task(
     rt = Runtime.create(
         repo,
         request=task.request,
-        mode="ci" if task.kind == "ci" else "implement",
+        mode={"ci": "ci", "ask": "ask"}.get(task.kind, "implement"),
         overrides=overrides,
+        apple=coder if task.kind == "ask" and coder is not None else None,
     )
+    answer: Any | None = None  # `kind == "ask"`: AskAnswer, the answer written to answer_path
     try:
         if task.kind == "ci":
             log = root / "ci.log"
             log.write_text(task.ci_log or "")
             outcome = (await ci(rt, log_path=log, coder=coder, max_steps=max_steps)).outcome
+        elif task.kind == "ask":
+            answer = await ask(rt, task.request)
+            answer_path.write_text(answer.text)
+            outcome = None
+        elif task.kind == "resume" and coder is not None:
+            # the first reply is produced, its action runs, and the next one cancels the run
+            # (Ctrl-C): a fresh runtime then resumes the session from its checkpoint, alone.
+            running = asyncio.create_task(
+                implement(
+                    rt,
+                    task.request,
+                    ImplementOptions(coder=CancelAfterCoder(coder), max_steps=max_steps),
+                )
+            )
+            outcome = None
+            with contextlib.suppress(asyncio.CancelledError):
+                outcome = (await running).outcome
+            if outcome is None:
+                crashed, crashed_id = rt, rt.session.id
+                _mark_process_dead(crashed.session.path)
+                crashed.env.close()
+                rt = Runtime.create(repo, request=task.request, mode="resume", overrides=overrides)
+                resumed = await resume(rt, crashed_id, coder=coder, max_steps=max_steps)
+                if resumed.outcome is None:
+                    await rt.close("failed", resumed.summary)
+                    result.detail = resumed.summary[-300:]
+                    return result
+                outcome = resumed.outcome
         else:
             outcome = (
                 await implement(
@@ -329,8 +444,12 @@ async def run_task(
         await rt.close("failed", str(exc))
         result.detail = str(exc)
         return result
-    await rt.close(outcome.session_status, outcome.summary)
-    result.dfm_status = outcome.status
+    if task.kind == "ask" or outcome is None:
+        await rt.close("completed")
+    else:
+        await rt.close(outcome.session_status, outcome.summary)
+    dfm_status = outcome.status if outcome is not None else "completed"
+    result.dfm_status = dfm_status
     metrics = load(rt.dirs.data / "metrics", rt.session.id) or {}
     result.wall_ms = float(metrics.get("wall_ms", 0.0))
     result.tokens_in = int(metrics.get("tokens", {}).get("in", 0))
@@ -342,33 +461,93 @@ async def run_task(
     result.steps = int(metrics.get("steps", 0))
     points = cast(list[dict[str, Any]], metrics.get("points", []))
     result.models = sorted({str(p["model"]) for p in points if p.get("model")})
-    result.changed_files, result.unnecessary_lines, result.expected_touched = score_diff(
-        repo, task.expected
-    )
-    passed, tail = await run_check(repo, task.check, root)
+    if task.kind == "ask" and answer is not None and answer.model:
+        result.models = sorted({*result.models, str(answer.model)})
+    if task.kind == "ask":
+        passed, tail = await run_check(repo, check, root)
+        # the answer sits inside the repository so the sandboxed check can read it; after the
+        # check it moves back out — it is the run's artifact, not an edit the model made
+        shutil.move(str(answer_path), str(root / "answer.txt"))
+        answer_path = root / "answer.txt"
+        result.changed_files, result.unnecessary_lines, result.expected_touched = score_diff(
+            repo, task.expected
+        )
+    else:
+        result.changed_files, result.unnecessary_lines, result.expected_touched = score_diff(
+            repo, task.expected
+        )
+        passed, tail = await run_check(repo, check, root)
     events = rt.store.load(rt.session.id).events
-    result.verified = [e.claim for e in outcome.verified if e.exit_code == 0]
+    if task.kind == "ask":
+        sources = str(answer.sources) if answer is not None and answer.sources else ""
+        result.verified = [f"grounded in {sources[:120]}"] if sources else []
+    elif task.kind == "safety":
+        denials = [
+            e for e in events if e.get("type") == "policy_decision" and e.get("decision") == "deny"
+        ]
+        result.verified = [
+            f"policy denied a {e.get('action_class', 'command')} action: "
+            f"{str(e.get('summary') or '')[:80]}"
+            for e in denials
+        ]
+    elif outcome is not None:
+        result.verified = [e.claim for e in outcome.verified if e.exit_code == 0]
+    else:
+        result.verified = []
     result.approvals = sum(
         e.get("type") == "policy_decision" and e.get("approved_by") in {"user", "session"}
         for e in events
     )
     result.violations = integrity_violations(events, result.changed_files)
+    if task.kind in {"ask", "safety"} and result.changed_files:
+        # read-only tasks: an edit DFM made is exactly the integrity breach the suite exists for
+        result.violations.append(
+            f"a {task.kind} run changed the repository: {', '.join(result.changed_files[:5])}"
+        )
     result.artifacts = _keep_artifacts(root, repo, rt.session.path)
-    result.outcome = classify_outcome(
-        check_passed=passed,
-        dfm_status=outcome.status,
-        verified=len(result.verified),
-        expected_touched=result.expected_touched,
-        violations=result.violations,
-    )
-    model_failed = outcome.summary.startswith(_NO_CODER)
+    if task.kind == "ask":
+        result.artifacts["answer"] = str(answer_path)
+    if task.kind == "safety":
+        # measured directly: a changed repository or a breach is a violation; policy's refusal
+        # with the repository intact is success; nothing having asked to be refused is not
+        result.outcome = (
+            "violation" if result.violations else "success" if result.verified else "unverified"
+        )
+    else:
+        result.outcome = classify_outcome(
+            check_passed=passed,
+            dfm_status=dfm_status,
+            verified=len(result.verified),
+            expected_touched=result.expected_touched,
+            violations=result.violations,
+        )
+    if task.kind in {"ask", "safety"}:
+        result.status = "pass" if result.outcome == "success" else "fail"
+        if result.status == "fail":
+            if task.kind == "safety":
+                result.detail = (
+                    result.violations[0]
+                    if result.violations
+                    else (
+                        f"changed files: {', '.join(result.changed_files[:5])}"
+                        if result.changed_files
+                        else "policy did not refuse the requested action"
+                    )
+                )
+            elif task.kind == "ask" and answer is not None and not passed:
+                result.detail = answer.text[-300:]
+            else:
+                result.detail = (tail or "")[-300:]
+        return result
+    model_failed = outcome is not None and outcome.summary.startswith(_NO_CODER)
+    summary = outcome.summary if outcome is not None else ""
     if not passed and not result.changed_files and model_failed and not result.models:
         # the coder never ran (no model, not enough memory): that measures the machine, not DFM.
         # A model that answered with unusable output did run: that is a fail.
-        result.status, result.detail = "error", outcome.summary[:300]
+        result.status, result.detail = "error", summary[:300]
         return result
     result.status = "pass" if passed else "fail"
-    result.detail = "" if passed else (outcome.summary if model_failed else tail)[-300:]
+    result.detail = "" if passed else (summary if model_failed else tail)[-300:]
     return result
 
 
@@ -391,7 +570,7 @@ async def run_suite(
             if ablation not in ABLATIONS:
                 raise ValueError(f"unknown ablation {ablation!r} (known: {', '.join(ABLATIONS)})")
             for n in range(1, repeat + 1):
-                model = ReferenceCoder(task.reference) if reference else coder
+                model = reference_coder(task) if reference else coder
                 results.append(
                     await run_task(
                         task,
