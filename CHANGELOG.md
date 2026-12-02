@@ -5,6 +5,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning:
 
 ## [Unreleased]
 
+## [0.0.13] - 2026-12-02
+
 ### Added
 
 - Six benchmark fixtures complete the scenario list from #21: a read-only question answered from
