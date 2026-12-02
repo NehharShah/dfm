@@ -5,6 +5,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning:
 
 ## [Unreleased]
 
+## [0.0.12] - 2026-12-02
+
 ### Added
 
 - `dfm benchmark --save-baseline FILE` records a run's outcomes, costs and environment (DFM
