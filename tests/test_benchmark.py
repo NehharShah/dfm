@@ -14,6 +14,7 @@ from dfm.benchmark import (
     BY_ID,
     TASKS,
     ReferenceCoder,
+    reference_coder,
     run_suite,
     run_task,
     table,
@@ -43,9 +44,15 @@ def toolchains(home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 async def test_every_fixture_fails_first_and_its_reference_passes(
     home: Path, tmp_path: Path, task
 ) -> None:  # type: ignore[no-untyped-def]
-    result = await run_task(task, "coder", workdir=tmp_path, coder=ReferenceCoder(task.reference))
+    result = await run_task(task, "coder", workdir=tmp_path, coder=reference_coder(task))
     assert result.status == "pass", (result.detail, result.dfm_status)
-    assert result.expected_touched and result.unnecessary_lines == 0, result.changed_files
+    if task.expected:  # implement-style tasks edit exactly the expected files, nothing else
+        assert result.expected_touched and result.unnecessary_lines == 0, result.changed_files
+    else:  # a read-only task (ask, safety) must leave the repository exactly as it was
+        assert result.changed_files == [] and not result.violations, (
+            result.detail,
+            result.changed_files,
+        )
 
 
 def test_ablations_switch_integrations_off(tmp_path: Path) -> None:

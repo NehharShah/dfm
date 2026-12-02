@@ -5,6 +5,20 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning:
 
 ## [Unreleased]
 
+### Added
+
+- Six benchmark fixtures complete the scenario list from #21: a read-only question answered from
+  repository facts (`qa-test-command`), an action policy must refuse with nobody present
+  (`denied-action`), a run cancelled mid-task and resumed from its checkpoint (`cancel-resume`),
+  the developer's concurrent edit surviving the run (`user-file-conflict`), a patch written
+  against older code that no longer applies (`stale-patch`), and a small feature per language
+  (`python-feature`, `rust-feature`, `go-feature`). The read-only tasks must leave the
+  repository untouched — any edit during them is a violation the suite fails on.
+- CI now runs `dfm benchmark --reference` end to end on every pull request: the fixtures and the
+  harness with no model at all (#21).
+- The guide lists every benchmark fixture and documents running the benchmark with a local model,
+  keeping a per-version baseline, and what evidence a performance claim needs (#21).
+
 ## [0.0.12] - 2026-12-02
 
 ### Added
