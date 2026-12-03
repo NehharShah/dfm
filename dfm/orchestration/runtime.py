@@ -27,6 +27,7 @@ from dfm.integrations.repokg import RepoKGProvider
 from dfm.lsp.provider import LspProvider
 from dfm.models.apple import AppleFMModel
 from dfm.models.base import Model
+from dfm.models.daemon import socket_path
 from dfm.models.mlx.discovery import describe_dir
 from dfm.models.mlx.model import LocalModelSpec, MLXModel
 from dfm.models.openai_compat import OpenAICompatibleModel, lookup_catalog
@@ -54,6 +55,7 @@ def _local_coders(
     resources: ModelResourceManager,
     primary: Model | None,
     small: Model | None,
+    daemon_socket: Path | None = None,
 ) -> tuple[Model | None, Model | None]:
     """Configured coders (lazy: nothing loads until first use). Same weights → one instance.
 
@@ -93,6 +95,8 @@ def _local_coders(
                 ),
                 env,
                 resources=resources,
+                daemon_mode=config.models.daemon,
+                daemon_socket=daemon_socket,
             )
     if small is None and config.models.fallback.model:
         if config.models.fallback.provider == "openai_compatible":
@@ -180,7 +184,9 @@ class Runtime:
             if binary:
                 apple = AppleFMModel(pm, env, binary=binary)
         resources = ModelResourceManager()
-        primary, small = _local_coders(config, env, resources, primary, small)
+        primary, small = _local_coders(
+            config, env, resources, primary, small, daemon_socket=socket_path(dirs.data)
+        )
         pool = ModelPool(apple=apple, small=small, primary=primary, on_recovery=on_recovery)
 
         def on_decision(decision: RouteDecision) -> None:

@@ -39,6 +39,7 @@ A model may propose tool calls. Policy decides whether they run.
 | T15 | A command classified without shell semantics but run with them (or the reverse) | Commands with shell operators run through `/bin/sh`, matching how they were classified; plain argv runs without a shell |
 | T16 | The shell reinterprets a command after classification (aliases, `PATH`/`GIT_*` prefixes, `$'..'` and brace quoting, scripts hidden behind options, abbreviated git options, SQL comments) | Shell-resolution builtins and non-benign `VAR=value` prefixes are `UNKNOWN`; expansions the classifier cannot see floor the command to `UNKNOWN`; rules read the operand wherever options put it; git abbreviations are expanded; comments are stripped before SQL matching; read-only tools that can start programs never share a compound command's network approval |
 | T17 | An OpenAI-compatible endpoint walks off the loopback: DNS rebinding between check and connection, a redirect to a remote host, or a URL a repository describes | `base_url` is validated at load with every resolved address inside loopback (unresolvable names are errors, credentials-in-URL refused); each call connects to a freshly resolved address while sending the configured Host; every redirect hop re-enters the validator before a byte is sent (5 hops max); `models.*` stays outside the repository allowlist; standard library only, no SDK (ADR 0018) |
+| T18 | Another local principal reaches the resident model daemon: a widened socket, a stray connect, or one session reading another's prompts or identities through the shared socket | socket bound 0600 and lstat-checked on every connect (owner uid, not a symlink, no group/other bits); per-connection id maps so replies and cancels route only to their owning session (a cancel resolves through its own map alone); KV sharing exists only as byte-identical prefixes inside the single worker (ADR 0021); no network listener exists in `dfm/models/daemon.py` |
 
 ## Regression tests
 
@@ -65,6 +66,7 @@ request. The others test the classifier, policy, sandbox and filesystem boundary
 | T15 | `test_t15_shell_operators_run_with_the_semantics_they_were_classified_with` |
 | T16 | `test_t16_what_the_shell_reinterprets_never_runs_as_a_read` |
 | T17 | `test_t17_loopback_endpoints_never_leave_127` |
+| T18 | `test_t18_local_socket_access_never_reaches_another_session`, `tests/test_daemon.py` |
 
 ## Out of scope
 

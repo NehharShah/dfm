@@ -121,6 +121,24 @@ repeated itself marks the profile loop-prone and drops thinking to a quarter wit
 capped at `low` on the next run. An uncalibrated model keeps the conservative defaults and
 `dfm doctor` says so out loud.
 
+### One resident model for every session
+
+A 27B 4-bit model is ~18.5 GB: two parallel sessions used to mean admission denied or the
+small coder. With
+
+```toml
+[models]
+daemon = "managed"  # or "attach": use one only if it is already running
+```
+
+every session on this machine shares **one** loaded primary model over a private Unix socket
+(`<data>/modeld.sock`, mode 0600, owner-checked; no network listener). Requests queue in
+arrival order (a full queue reports `busy` rather than growing), one session's prompt and
+replies are invisible to every other (per-connection routing), cancels free the shared worker
+within a token, and if the daemon dies sessions fall back to their own worker and re-attach
+when it returns. `off` (the default) keeps today's one-worker-per-session behavior. The
+fallback slot always keeps its own small worker.
+
 ## Daily use
 
 ### Interactive session

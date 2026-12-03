@@ -45,6 +45,7 @@ SPEC_DEFAULTS = {
         "seed": None,
         "reasoning": "auto",
         "performance": "balanced",
+        "daemon": "off",
     },
     "network": {
         "remote_inference": "deny",
