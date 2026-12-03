@@ -409,6 +409,30 @@ Servers that crash, time out or send malformed replies become ordinary observati
 two transport failures the server is retired for the session with its reason. There is no
 URL form: DFM connects over stdio only, on this machine, to programs you configured.
 
+### Editors (Zed and other ACP clients)
+
+DFM serves the [Agent Client Protocol](https://agentclientprotocol.com) for editors:
+
+```json
+// Zed: ~/.config/zed/settings.json
+{
+  "agent_servers": {
+    "DFM": { "command": "dfm", "args": ["acp"] }
+  }
+}
+```
+
+Spawned one per workspace (the process's cwd is the repository). What the editor gets:
+streamed `session/update` events (tool calls rendered as read / edit / run / search / plan,
+checkpoint and verification lines, the turn summary) and **the same approvals as your
+terminal** — every write or command it proposes arrives as a permission round trip (allow
+once / allow for this session / deny); an unanswered round or a dropped connection denies.
+A hard confirmation has no typed-phrase channel in an editor, so it stays denied. Text
+enters a turn only through `session/prompt` — `session/load` and passing prose in other
+messages are refused, so nothing an editor sends can forge a user turn. Tool kinds map as
+read→`read_resource`, edit→`change_resource`, shell→`change_app`, search→`search`,
+plan→`think`; anything else maps to `other`.
+
 ### Headless (`dfm -p`)
 
 For scripts, CI and agent hosts:
