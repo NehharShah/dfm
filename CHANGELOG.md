@@ -7,6 +7,15 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning:
 
 ### Added
 
+- Repository instructions as untrusted context: `AGENTS.md`/`CLAUDE.md` are read
+  hierarchically from the repository root down to the working directory (root-level
+  `.agents/skills/*/SKILL.md` alongside), entering context through `ContextItem.make` with
+  path + line range provenance, wrapped in `<repository-data trust="untrusted">` with the
+  block-escape markers bracketed, confidence 0.4 and the new lowest priority tier
+  (`instructions`, below `docs`) — style and commands only, never permissions, never a user
+  turn. A shared 20 KB budget truncates at a line boundary and says so in-content (the
+  notice names the budget and the bytes not read) (#42).
+
 - Deny-only lifecycle hooks: `[hooks]` `pre_action` / `post_action` / `pre_done` /
   `session_start` / `session_end` run as developer-configured fixed argv with redacted JSON
   on stdin and accept only `deny` / `note` / `checks` back — prose-shaped output is inert
