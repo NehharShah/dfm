@@ -27,6 +27,8 @@ Usage: dfm [OPTIONS] COMMAND [ARGS]...
 ╭─ Commands ───────────────────────────────────────────────────────────────────────────────────────╮
 │ doctor           Check this machine: models, integrations, tools, policy. Read-only and offline. │
 │ diff             Show what changed against a base ref (read-only).                               │
+│ explore          Explore read-only in an isolated context; return one provenance-carrying        │
+│                  summary.                                                                        │
 │ commit           Commit what is already staged: policy approval required, and never pushed.      │
 │ switch           Switch branches: clean trees only; a dirty tree refuses with the safe ways      │
 │                  forward.                                                                        │
@@ -271,6 +273,24 @@ Usage: dfm doctor [OPTIONS]
 ╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
 │ --json          Machine-readable output.                                                         │
 │ --help          Show this message and exit.                                                      │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+```
+
+## dfm explore
+
+```text
+Usage: dfm explore [OPTIONS] {question}
+
+ Explore read-only in an isolated context; return one provenance-carrying summary.
+
+╭─ Arguments ──────────────────────────────────────────────────────────────────────────────────────╮
+│ *    question      <str>  What to inventory (files, symbols, layout). [required]                 │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ --repo             <path>  Repository root.                                                      │
+│ --max-steps        <int>   [default: 8]                                                          │
+│ --json                     Machine-readable output.                                              │
+│ --help                     Show this message and exit.                                           │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
 ```
 
