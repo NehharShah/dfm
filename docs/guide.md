@@ -82,6 +82,26 @@ never quote a factor-of-two difference from different workloads or repeat counts
 above each number is the comparison, or it is not one. Task-level numbers (a whole repository
 request) are a different instrument: `dfm benchmark --save-baseline …` (above).
 
+### A model served by something else (loopback only)
+
+DFM can drive a model that a local server already exposes in OpenAI-compatible form
+(Ollama, LM Studio, llama.cpp, vLLM, `mlx_lm.server`):
+
+```bash
+dfm models use qwen3.5-9b-instruct --at http://127.0.0.1:11434/v1
+dfm doctor          # the endpoint answer-checks here, and in `dfm setup`
+dfm --model other-local-model   # one run, one flag
+```
+
+`--at` accepts loopback only: the URL must resolve — at load, at every connection (the
+request is made to the address just resolved, with your host header preserved) and at every
+redirect hop — to `127.0.0.0/8` or `::1`. Anything else is a configuration error, never a
+fallback. A repository's own configuration cannot set a provider or endpoint at all.
+`dfm/models/catalog.toml` gives a served model its context ceiling and tool capabilities;
+an unknown name still works, conservatively (8192 context, JSON-schema actions instead of
+native tool calls), and doctor says so. KV snapshots and worker-side thinking budgets are
+worker features: the endpoint path reports it does not have them instead of pretending.
+
 ## Daily use
 
 ### Interactive session

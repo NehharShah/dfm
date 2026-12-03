@@ -53,9 +53,16 @@ class AppleModelSettings(_Section):
 
 
 class LocalModelSettings(_Section):
-    # Only local providers exist. A hosted provider name is a validation error, not a fallback.
-    provider: Literal["mlx"] = "mlx"
+    # Only local providers exist: "mlx" reads weights from disk, "openai_compatible" talks to
+    # a loopback endpoint (validated below). A hosted provider name is a validation error,
+    # not a fallback.
+    provider: Literal["mlx", "openai_compatible"] = "mlx"
     model: str = ""
+    # openai_compatible only: http(s)://<loopback or resolving-to-loopback host>[:port]/v1 ...
+    # checked at load and again at every connection and redirect (ADR 0018). Empty: unset.
+    base_url: str = ""
+    api_key: str = ""  # only if the local server insists on one; never a hosted credential path
+    timeout_s: int = Field(default=60, ge=5, le=600)
     # target context; the resource manager may lower it. Below 1024 no agent step fits.
     context: int = Field(default=32768, ge=1024)
 
@@ -90,6 +97,16 @@ class ModelsSettings(_Section):
     # what the machine is for right now: quiet caps context and paces from moderate pressure,
     # balanced uses the configured values, maximum never pauses for heat (docs/guide.md)
     performance: Literal["quiet", "balanced", "maximum"] = "balanced"
+
+    @field_validator("primary", "fallback")
+    @classmethod
+    def _loopback_endpoint(cls, value: "LocalModelSettings") -> "LocalModelSettings":
+        """A wrong base_url is a config error about this endpoint, reported without a fallback."""
+        if value.base_url:
+            from dfm.models.openai_compat import validate_loopback_url
+
+            validate_loopback_url(value.base_url)
+        return value
 
 
 class NetworkSettings(_Section):

@@ -103,9 +103,17 @@ def root(
             help="No remote model inference; engineering networking follows policy (default).",
         ),
     ] = False,
+    model: Annotated[
+        str | None,
+        typer.Option("--model", help="Primary model for this run (config.models.primary.model)."),
+    ] = None,
 ) -> None:
     """Run `dfm` in a repository to start an interactive session."""
-    ctx.obj = ConfigOverrides(offline=offline, local_models=local_models)
+    ctx.obj = ConfigOverrides(
+        offline=offline,
+        local_models=local_models,
+        settings={"models.primary.model": model} if model else {},
+    )
     if ctx.invoked_subcommand is not None:
         return
     if not (sys.stdin.isatty() and sys.stdout.isatty()):

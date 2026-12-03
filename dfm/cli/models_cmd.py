@@ -154,6 +154,36 @@ def use(
     console.print(f"dfm-{role} = {candidate.name}  ({path})")
 
 
+@models_app.command("use")
+def use_model(
+    name: Annotated[str, typer.Argument(help="Model name (endpoint id) or a local weights path.")],
+    at: Annotated[
+        str | None,
+        typer.Option(
+            "--at",
+            help="A loopback base URL (http://127.0.0.1:PORT/v1): also sets provider=openai_compatible.",
+        ),
+    ] = None,
+) -> None:
+    """Switch the primary model: one config line, never a provider escape."""
+    from dfm.config import load_config
+
+    load_config(None)  # a broken user config is an error, not something to overwrite silently
+    if at is not None:
+        from dfm.models.openai_compat import validate_loopback_url
+
+        try:
+            validate_loopback_url(at)
+        except ValueError as exc:
+            console.print(f"[red]error:[/red] {exc}")
+            raise typer.Exit(1) from exc
+        set_user_value("models.primary.provider", "openai_compatible")
+        set_user_value("models.primary.base_url", at)
+    set_user_value("models.primary.model", name)
+    shown = f"{name}" + (f" at {at}" if at else " (local weights)")
+    console.print(f"primary coder is now {shown}")
+
+
 @models_app.command("eval")
 def evaluate_model(
     model: Annotated[str, typer.Argument(help="Name or path from `dfm models`.")],

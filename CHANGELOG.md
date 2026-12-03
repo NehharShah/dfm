@@ -7,6 +7,18 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning:
 
 ### Added
 
+- `openai_compatible`: a loopback-only provider for models served locally in OpenAI-compatible
+  form (Ollama, LM Studio, llama.cpp, vLLM, mlx_lm.server) — standard library only, no SDK
+  (#32). The loopback law fires three times: at configuration (every resolved address inside
+  127.0.0.0/8 or ::1, credentials refused, unresolvable names are errors), per connection
+  (connect to the address just resolved; `Host` carries your name) and on every redirect hop,
+  with more than five hops refused — ADR 0018, threat T17. `dfm/models/catalog.toml` keys
+  context, native tool calls and thinking knobs off the served model name (no match: the
+  conservative default, called out by `dfm doctor` and `dfm setup`), `dfm models use <name>
+  --at <url>` switches the primary coder in one line, `dfm --model <name>` overrides one run,
+  and `dfm doctor`/`dfm setup` answer-check a configured endpoint. Repository config still
+  cannot touch providers, endpoints, models or keys, proven by test.
+
 - Long-task visibility and safe input in the interactive session (#28): the display names the
   context budget while selecting (`1,536/6,000 tokens selected`), each checkpoint prints
   `checkpoint · <stage>` as the partial state cancellation would leave, and test results say

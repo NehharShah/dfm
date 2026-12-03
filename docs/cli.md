@@ -12,11 +12,12 @@ Usage: dfm [OPTIONS] COMMAND [ARGS]...
  Developer Foundation Model: local, privacy-first engineering agent.
 
 ╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
-│ --version               Show the version and exit.                                               │
-│ --offline               No network at all, for any purpose.                                      │
-│ --local-models          No remote model inference; engineering networking follows policy         │
-│                         (default).                                                               │
-│ --help                  Show this message and exit.                                              │
+│ --version                    Show the version and exit.                                          │
+│ --offline                    No network at all, for any purpose.                                 │
+│ --local-models               No remote model inference; engineering networking follows policy    │
+│                              (default).                                                          │
+│ --model               <str>  Primary model for this run (config.models.primary.model).           │
+│ --help                       Show this message and exit.                                         │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
 ╭─ Commands ───────────────────────────────────────────────────────────────────────────────────────╮
 │ doctor           Check this machine: models, integrations, tools, policy. Read-only and offline. │
@@ -430,7 +431,7 @@ Usage: dfm models [OPTIONS] COMMAND [ARGS]...
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
 ╭─ Commands ───────────────────────────────────────────────────────────────────────────────────────╮
 │ recommend  Pick dfm-primary (largest that fits) and dfm-small for this machine.                  │
-│ use        Choose which local model DFM uses for a role.                                         │
+│ use        Switch the primary model: one config line, never a provider escape.                   │
 │ eval       Load a model and run DFM's three-task coding check (local, offline, reproduced).      │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
 ```
@@ -467,16 +468,17 @@ Usage: dfm models recommend [OPTIONS]
 ## dfm models use
 
 ```text
-Usage: dfm models use [OPTIONS] {role}:<primary|small> {model}
+Usage: dfm models use [OPTIONS] {name}
 
- Choose which local model DFM uses for a role.
+ Switch the primary model: one config line, never a provider escape.
 
 ╭─ Arguments ──────────────────────────────────────────────────────────────────────────────────────╮
-│ *    role       <primary|small>  primary or small [required]                                     │
-│ *    model      <str>            Name (substring) or path from `dfm models`. [required]          │
+│ *    name      <str>  Model name (endpoint id) or a local weights path. [required]               │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
 ╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
-│ --help          Show this message and exit.                                                      │
+│ --at          <str>  A loopback base URL (http://127.0.0.1:PORT/v1): also sets                   │
+│                      provider=openai_compatible.                                                 │
+│ --help               Show this message and exit.                                                 │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
 ```
 

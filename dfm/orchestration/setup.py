@@ -132,6 +132,46 @@ async def setup(
 
     config = load_config(None).config
     context = config.models.primary.context
+    if config.models.primary.provider == "openai_compatible":
+        # an endpoint setup reports the endpoint, not the disk (issue #32)
+        from dfm.models.base import ModelError
+        from dfm.models.openai_compat import lookup_catalog, request_json
+
+        slot = config.models.primary
+        if not slot.base_url:
+            report.add(
+                "endpoint",
+                "fail",
+                "provider is openai_compatible but base_url is unset",
+                "dfm models use <name> --at http://127.0.0.1:PORT/v1",
+            )
+        else:
+            try:
+                request_json(slot.base_url, "models", None, api_key=slot.api_key, timeout=5.0)
+            except ModelError as exc:
+                report.add(
+                    "endpoint",
+                    "fail",
+                    f"{slot.base_url}: {exc}",
+                    "start the local server this points at",
+                )
+            else:
+                _, matched = lookup_catalog(slot.model or "")
+                if matched:
+                    report.add(
+                        "endpoint",
+                        "ok",
+                        f"{slot.base_url} serves {slot.model or '(unnamed)'} (catalog matched)",
+                    )
+                else:
+                    report.add(
+                        "endpoint",
+                        "warn",
+                        f"{slot.base_url} serves {slot.model or '(unnamed)'}; no catalog entry: "
+                        "conservative defaults (8192 context, no tools)",
+                        "add the family to dfm/models/catalog.toml",
+                    )
+        return report
     candidates = discover(roots or default_roots(data_dir=dirs.data))
     budget = resources.budget_gb()
     total_budget = (
