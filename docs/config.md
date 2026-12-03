@@ -59,7 +59,8 @@ Network rules are `allow`, `ask` or `deny`; `ask` with no interactive terminal m
 | `verification.full_run_budget` | int | `8` | whole-suite runs after edits one task may trigger (baseline and final verification are outside this budget and always run) |
 | `mcp.enabled` | bool | `False` |  |
 | `mcp.servers` | dict | `{}` |  |
+| `notify.command` | list | `[]` |  |
 
-Sections: `[integrations]`, `[models]`, `[network]`, `[security]`, `[git]`, `[limits]`, `[verification]`, `[mcp]`.
+Sections: `[integrations]`, `[models]`, `[network]`, `[security]`, `[git]`, `[limits]`, `[verification]`, `[mcp]`, `[notify]`.
 
 Source of truth: `dfm/config/model.py` (dfm.config.model).

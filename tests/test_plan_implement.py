@@ -188,7 +188,10 @@ def test_cli_plan_and_implement_without_models(home: Path, repo: Path) -> None:
     # tests run only where the sandbox can keep the repo read-only (not when already inside one)
     assert bool(payload["failing_tests"]) is not already_sandboxed()
     done = runner.invoke(app, ["implement", "fix the failing test", "--repo", str(repo), "--json"])
-    assert done.exit_code == 1
+    from dfm.cli.headless import EXIT_UNVERIFIED
+
+    # the stable table (headless.py): no model, nothing usable changed → unverified, not 1
+    assert done.exit_code == EXIT_UNVERIFIED
     out = json.loads(done.stdout)
     assert out["status"] == "failed" and "dfm setup" in out["summary"]
 

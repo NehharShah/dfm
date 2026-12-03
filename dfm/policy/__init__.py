@@ -3,6 +3,7 @@
 from dfm.policy.engine import (
     Approval,
     Approver,
+    HookApprover,
     InteractiveApprover,
     NonInteractiveApprover,
     Policy,
@@ -24,6 +25,7 @@ __all__ = [
     "Approver",
     "Confirmation",
     "Decision",
+    "HookApprover",
     "InteractiveApprover",
     "NetworkCategory",
     "NonInteractiveApprover",

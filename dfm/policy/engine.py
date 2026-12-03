@@ -6,6 +6,7 @@ user, ASK means DENY.
 """
 
 import asyncio
+import contextlib
 import re
 import sys
 from collections.abc import Awaitable, Callable
@@ -71,6 +72,21 @@ class NonInteractiveApprover:
 
     async def ask(self, action: ProposedAction, verdict: PolicyVerdict) -> Approval:
         return Approval.UNAVAILABLE
+
+
+class HookApprover(NonInteractiveApprover):
+    """No terminal (ask still fails closed), but the developer's configured `[notify]` command
+    hears "someone needs an approval" first. Hook failures are swallowed: the denial and the
+    message that explains it are the point (ADR 0020)."""
+
+    def __init__(self, on_ask: Callable[[ProposedAction], Awaitable[None]] | None = None) -> None:
+        self._on_ask = on_ask
+
+    async def ask(self, action: ProposedAction, verdict: PolicyVerdict) -> Approval:
+        if self._on_ask is not None:
+            with contextlib.suppress(Exception):  # a broken notify must not change policy
+                await self._on_ask(action)
+        return await super().ask(action, verdict)
 
 
 class InteractiveApprover:

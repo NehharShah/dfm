@@ -64,6 +64,7 @@ SPEC_DEFAULTS = {
     },
     "git": {"prefer_worktree_for_large_tasks": True},
     "mcp": {"enabled": False, "servers": {}},
+    "notify": {"command": []},
     "limits": {
         "read_text_bytes": 262144,
         "read_range_lines": 2000,
