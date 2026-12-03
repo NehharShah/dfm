@@ -150,6 +150,7 @@ class CommandRunner:
         on_output: OutputCallback | None = None,
         proposed_by: str | None = None,
         pty: bool = False,
+        stdin: str | None = None,
     ) -> CommandOutcome:
         try:
             tokens = shell_tokens(command)
@@ -212,6 +213,7 @@ class CommandRunner:
                 secret_env=secret_env,
                 on_output=on_output,
                 pty=pty,
+                stdin=stdin,
             )
         except FileNotFoundError:
             result = ProcessResult(final, 127, "", f"{argv[0]}: command not found", 0)

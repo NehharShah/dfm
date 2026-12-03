@@ -175,6 +175,11 @@ class Policy:
         self._approver: Approver = approver or NonInteractiveApprover()
         self._session_approvals: set[str] = set()
         self._listeners: list[VerdictListener] = []
+        # deny-only developer hook on an allowed action (issue #41): wired by the runtime,
+        # consulted after evaluate/ask, and never recursed (a hook's own command is
+        # authorized with the hook suppressed, and a hook can only ever flip ALLOW down)
+        self.pre_action_hook: Callable[[ProposedAction], Awaitable[str | None]] | None = None
+        self._hook_depth = 0
 
     @property
     def config(self) -> DFMConfig:
@@ -291,6 +296,25 @@ class Policy:
         verdict = self.evaluate(action)
         if verdict.decision is Decision.ASK:
             verdict = await self._ask(action, verdict)
+        if (
+            self.pre_action_hook is not None
+            and self._hook_depth == 0
+            and verdict.decision is Decision.ALLOW
+        ):
+            # deny-only: the hook sees actions policy settled as ALLOW (however they got
+            # there) and may bring one back down to DENY. It can never raise a DENY — there
+            # is no code path from a hook to anything but this branch.
+            self._hook_depth += 1
+            try:
+                reason = await self.pre_action_hook(action)
+            finally:
+                self._hook_depth -= 1
+            if reason:
+                verdict = PolicyVerdict(
+                    Decision.DENY,
+                    action.action_class,
+                    f"pre-action hook: {reason}",
+                )
         for listener in self._listeners:
             listener(action, verdict)
         return verdict

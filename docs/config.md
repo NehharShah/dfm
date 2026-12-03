@@ -61,7 +61,13 @@ Network rules are `allow`, `ask` or `deny`; `ask` with no interactive terminal m
 | `mcp.enabled` | bool | `False` |  |
 | `mcp.servers` | dict | `{}` |  |
 | `notify.command` | list | `[]` |  |
+| `hooks.pre_action` | list | `[]` |  |
+| `hooks.post_action` | list | `[]` |  |
+| `hooks.pre_done` | list | `[]` |  |
+| `hooks.session_start` | list | `[]` |  |
+| `hooks.session_end` | list | `[]` |  |
+| `hooks.timeout_s` | float | `15.0` |  |
 
-Sections: `[integrations]`, `[models]`, `[network]`, `[security]`, `[git]`, `[limits]`, `[verification]`, `[mcp]`, `[notify]`.
+Sections: `[integrations]`, `[models]`, `[network]`, `[security]`, `[git]`, `[limits]`, `[verification]`, `[mcp]`, `[notify]`, `[hooks]`.
 
 Source of truth: `dfm/config/model.py` (dfm.config.model).

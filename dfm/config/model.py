@@ -120,6 +120,22 @@ class ModelsSettings(_Section):
         return value
 
 
+class HooksSettings(_Section):
+    """Developer-only lifecycle hooks (issue #41): fixed local argv, redacted JSON on stdin.
+
+    Hooks can only **deny** or add a note/check — they can never allow anything policy
+    denied or loosen a limit (authority order: security policy outranks them). A timeout,
+    crash or malformed answer fails closed for `pre_action`. A repository's config cannot
+    define any of this: the repo allowlist refuses every key here (ADR 0024)."""
+
+    pre_action: list[str] = []
+    post_action: list[str] = []
+    pre_done: list[str] = []
+    session_start: list[str] = []
+    session_end: list[str] = []
+    timeout_s: float = Field(default=15.0, gt=0)
+
+
 class NetworkSettings(_Section):
     remote_inference: Rule = "deny"
     github: Rule = "ask"
@@ -179,3 +195,4 @@ class DFMConfig(_Section):
     verification: VerificationSettings = Field(default_factory=VerificationSettings)
     mcp: MCPSettings = Field(default_factory=MCPSettings)
     notify: NotifySettings = Field(default_factory=NotifySettings)
+    hooks: HooksSettings = Field(default_factory=HooksSettings)

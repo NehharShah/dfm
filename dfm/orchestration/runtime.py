@@ -9,6 +9,7 @@ honest status. Every model, policy and integration event lands in the session tr
 
 from __future__ import annotations
 
+import contextlib
 import logging
 import shutil
 import time
@@ -38,9 +39,11 @@ from dfm.observability import configure_logging, summarize
 from dfm.observability import start as start_metrics
 from dfm.observability import write as write_metrics
 from dfm.observability.metrics import MetricsSink
-from dfm.policy import Approver, InteractiveApprover, Policy
+from dfm.orchestration.hooks import BLOCKING_STAGES, HookVerdict, run_hook
+from dfm.policy import Approver, InteractiveApprover, Policy, ProposedAction
 from dfm.processes import ProcessManager, ProcessRegistry, ProcessResult
 from dfm.routing import RouteDecision, Router
+from dfm.security.sandbox import Sandbox
 from dfm.sessions import Session, SessionStatus, SessionStore, trace_policy
 from dfm.tools.git.hardening import harden_process
 from dfm.tools.shell.runner import CommandRunner
@@ -175,6 +178,32 @@ class Runtime:
         pm = ProcessManager(ProcessRegistry(dirs.processes), session_id=session.id)
         policy = Policy(config, approver or InteractiveApprover())  # no TTY → ASK becomes DENY
         trace_policy(policy, store, session)
+        if config.hooks.pre_action:
+            # the hook's own command is authorized with the hook suppressed: no nesting,
+            # no recursion (issue #41 / ADR 0024)
+            pre_runner = CommandRunner(
+                env, pm, policy, proposed_by="developer-hook", wrap=Sandbox().wrap
+            )
+
+            async def pre_action_hook(action: ProposedAction) -> str | None:
+                verdict = await run_hook(
+                    list(config.hooks.pre_action),
+                    stage="pre_action",
+                    payload={
+                        "action": {
+                            "summary": action.summary,
+                            "action_class": action.action_class.value,
+                            "proposed_by": action.proposed_by,
+                            "note": action.note or "",
+                        }
+                    },
+                    runner=pre_runner,
+                    fail_closed=True,
+                    timeout=config.hooks.timeout_s,
+                )
+                return verdict.deny
+
+            policy.pre_action_hook = pre_action_hook
 
         def on_recovery(failed: str, fallback: str, reason: str) -> None:
             store.append(session, "recovery", failed=failed, fallback=fallback, reason=reason)
@@ -316,7 +345,47 @@ class Runtime:
         if detail:
             _log.info("notify hook %s detail: %s", event, detail[:200])
 
+    async def hook(self, stage: str, payload: dict[str, Any]) -> HookVerdict:
+        """Run a configured lifecycle hook (issue #41): empty config is a silent no-op;
+        every stage that is not `pre_action` fails open (its verdict is notes/checks, never
+        a silent adoption of the hook's words as ours)."""
+        argv = list(getattr(self.loaded.config.hooks, stage, []))
+        if not argv:
+            return HookVerdict()
+        runner = CommandRunner(
+            self.env, self.pm, self.policy, proposed_by="developer-hook", wrap=Sandbox().wrap
+        )
+        verdict = await run_hook(
+            argv,
+            stage=stage,
+            payload=payload,
+            runner=runner,
+            fail_closed=stage in BLOCKING_STAGES,
+            timeout=self.loaded.config.hooks.timeout_s,
+        )
+        if verdict.note:
+            self.event("note", text=f"hook[{stage}]: {verdict.note}")
+        # "add a check": run it right here, through the same runner (classify, policy,
+        # sandbox, stdin), and let a failing check deny a blocking stage
+        for check in verdict.checks:
+            outcome = await runner.run(check, timeout=self.loaded.config.hooks.timeout_s)
+            result = outcome.result
+            ok = result is not None and not result.timed_out and result.exit_code == 0
+            self.event(
+                "note",
+                text=f"hook[{stage}] check {'ok' if ok else 'FAILED'}: {' '.join(check)}",
+            )
+            if not ok and stage in BLOCKING_STAGES:
+                verdict.deny = verdict.deny or f"hook check failed: {' '.join(check)}"
+        return verdict
+
     async def close(self, status: SessionStatus, summary: str = "") -> None:
+        if self.loaded.config.hooks.session_end:
+            with contextlib.suppress(Exception):  # an observer never breaks our own close
+                await self.hook(
+                    "session_end",
+                    {"status": str(status), "summary": summary[:400]},
+                )
         await self.mcp.close()  # extension servers are ours for the session: stop them first
         await self.lsp.close()  # the language server outlives nothing: stop it either
         for model in (self.pool.primary, self.pool.small):

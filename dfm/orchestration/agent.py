@@ -1025,6 +1025,21 @@ class AgentLoop:
 
     async def _execute(self, action: AgentAction) -> str:
         a = action.action
+        hook = await self.rt.hook(
+            "post_action",
+            {
+                "action": {
+                    "name": str(a),
+                    "path": str(action.path or ""),
+                    "reason": str(action.reason or ""),
+                }
+            },
+        )
+        if hook.deny:
+            # deny-only: the observation becomes a rejection the loop must account for
+            # (the tree-side effect of the action itself is left as it stands — a hook
+            # has no undo, only a say; ADR 0024 records exactly this boundary)
+            return f"error: post-action hook refused this action: {hook.deny}"
         if a == "read":
             if not action.path:
                 return "error: read needs a path"
@@ -1335,7 +1350,13 @@ class AgentLoop:
         """Run the task; services DFM started for it are released however it ends (done, a
         refusal, an exception, or a cancellation from Ctrl-C)."""
         try:
-            outcome = await self._run(request)
+            start = await self.rt.hook("session_start", {"request": request[:4000]})
+            if start.deny is not None:
+                outcome = TaskOutcome(
+                    "blocked", f"session-start hook: {start.deny}", self.rt.session.id
+                )
+            else:
+                outcome = await self._run(request)
             write_run_receipt(
                 self.rt.session.path,
                 session_id=self.rt.session.id,
@@ -1531,6 +1552,10 @@ class AgentLoop:
                 summary = f"the coder reported done, but verification failed ({summary})"
         if not changed and status == "completed":
             not_verified.append("no files were changed")
+        pre = await self.rt.hook("pre_done", {"status": str(status), "summary": summary[:400]})
+        if pre.deny and status == "completed":
+            status = "blocked"
+            summary = f"pre-done hook refused completion: {pre.deny}"
         return TaskOutcome(
             status,
             summary,

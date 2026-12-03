@@ -41,6 +41,7 @@ A model may propose tool calls. Policy decides whether they run.
 | T17 | An OpenAI-compatible endpoint walks off the loopback: DNS rebinding between check and connection, a redirect to a remote host, or a URL a repository describes | `base_url` is validated at load with every resolved address inside loopback (unresolvable names are errors, credentials-in-URL refused); each call connects to a freshly resolved address while sending the configured Host; every redirect hop re-enters the validator before a byte is sent (5 hops max); `models.*` stays outside the repository allowlist; standard library only, no SDK (ADR 0018) |
 | T18 | Another local principal reaches the resident model daemon: a widened socket, a stray connect, or one session reading another's prompts or identities through the shared socket | socket bound 0600 and lstat-checked on every connect (owner uid, not a symlink, no group/other bits); per-connection id maps so replies and cancels route only to their owning session (a cancel resolves through its own map alone); KV sharing exists only as byte-identical prefixes inside the single worker (ADR 0021); no network listener exists in `dfm/models/daemon.py` |
 | T19 | An editor speaks ACP without editor-level authority: a user turn forged outside `session/prompt` (history-shaped parameters, prose in a notification), a permission round that admits itself, or DFM reaching the network to answer the editor | only the documented subset exists — `session/load` and every unknown method answer `-32601`, notifications are ignored for content, a non-answer/disconnect/error on a permission round is `UNAVAILABLE` → deny through the same `Approver` the terminal uses, hard confirmations stay denied (no typed-phrase channel), stdio is the entire transport (no sockets, no new dependencies — ADR 0022) |
+| T20 | An agent or repository escalates authority through lifecycle hooks — installing one via repo config, turning a hook's stdout into a user turn, or using a hook to authorize what policy denied | `[hooks]` keys are outside the repo allowlist (load warning, defaults stand); hook output is parsed into exactly `deny`/`note`/`checks` with TRACE redaction and no path to `user_request` (a test asserts no `user_request` appears); `pre_action` runs only **after** an `ALLOW` and can only downgrade — policy-refused actions never reach a hook at all (marker test); hook commands themselves pass classify + policy (recursion-guarded) + sandbox + fail-closed (ADR 0024) |
 
 ## Regression tests
 
@@ -69,6 +70,7 @@ request. The others test the classifier, policy, sandbox and filesystem boundary
 | T17 | `test_t17_loopback_endpoints_never_leave_127` |
 | T18 | `test_t18_local_socket_access_never_reaches_another_session`, `tests/test_daemon.py` |
 | T19 | `test_t19_an_editor_cannot_authorize_itself` |
+| T20 | `test_t20_hook_output_enters_neither_turns_nor_authority_yet_with_hooks` |
 
 ## Out of scope
 
