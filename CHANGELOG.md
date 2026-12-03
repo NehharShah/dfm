@@ -7,6 +7,14 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning:
 
 ### Added
 
+- Spike report: constrained decoding of tool calls in the MLX worker — the mlx-lm
+  0.32.2 `logits_processors` hook is verified end-to-end to DFM's worker (`stream_generate`
+  → `generate_step`, applied pre-sample every step), a 99%-vocab tool-JSON mask costs
+  **≈1.9 µs/step** on Apple GPU (`docs/spikes/bench_constrain.py` reproduces it), verdict
+  **conditional go**: wiring is one kwarg, the mask would be DFM's own (mlx-lm ships no
+  grammar, only bias and penalties), and throughput/parse-failure deltas await real
+  weights (#36, with #25).
+
 - A resident model daemon: `models.daemon = "managed" | "attach" | "off"` shares one loaded
   primary model across a machine's parallel sessions over a private Unix socket (0600,
   owner-checked, no network listener). Per-connection id routing keeps prompts and replies
