@@ -40,7 +40,7 @@ wheel and publishes `dfm-agent` to PyPI through trusted publishing (no stored to
 
 ## Checks
 
-CI runs these on macOS (Python 3.12, 3.14 and 3.15), and all must pass:
+CI runs these on macOS on Python 3.15, and all must pass:
 
 ```bash
 uv run pytest

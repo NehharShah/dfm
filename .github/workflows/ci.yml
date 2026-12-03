@@ -21,10 +21,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # the floor (requires-python), the release in between that 0.0.3 hit a bug on, and the
-        # newest release, which is what `pipx`/`uv tool` pick: asyncio subprocess behaviour
-        # differs between versions
-        python-version: ["3.12", "3.14", "3.15"]
+        # One leg: 3.15, the newest release (maintainer decision, 2026-12-02). 3.12 and 3.14
+        # stay in requires-python and release builds; CI no longer runs them.
+        python-version: ["3.15"]
     steps:
       # Actions are pinned to commit SHAs so a moved tag cannot change what runs here.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -52,7 +51,7 @@ jobs:
         run: uv run pytest
       - name: Reference benchmark suite (non-model fixtures)
         # Every fixture must be solvable by its reference solution end to end, through the real
-        # CLI with no model: a failure here is a harness or fixture regression. One matrix leg
-        # is enough; runs without rustc/forge skip the fixtures that need them (#21).
-        if: matrix.python-version == '3.14'
+        # CLI with no model: a failure here is a harness or fixture regression. Runs without
+        # rustc/forge skip the fixtures that need them (#21).
+        if: matrix.python-version == '3.15'
         run: uv run dfm benchmark --reference --out "$RUNNER_TEMP/bench-reference"
