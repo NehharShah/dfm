@@ -25,8 +25,22 @@ SPEC_DEFAULTS = {
     },
     "models": {
         "apple": {"enabled": True, "remote": False},
-        "primary": {"provider": "mlx", "model": "", "context": 32768},
-        "fallback": {"provider": "mlx", "model": "", "context": 32768},
+        "primary": {
+            "provider": "mlx",
+            "model": "",
+            "context": 32768,
+            "base_url": "",
+            "api_key": "",
+            "timeout_s": 60,
+        },
+        "fallback": {
+            "provider": "mlx",
+            "model": "",
+            "context": 32768,
+            "base_url": "",
+            "api_key": "",
+            "timeout_s": 60,
+        },
         "thermal_limit": "moderate",
         "seed": None,
         "reasoning": "auto",
@@ -243,6 +257,7 @@ def test_repo_cannot_undo_what_the_user_tightened(
         "[verification]\ninner_scope = 'full'",  # the check strategy is the user's alone
         "[integrations.lsp]\nenabled = false",  # integrations are the user's alone to turn off
         "[mcp]\nenabled = false",  # extension servers are the user's alone (never a repo's)
+        "[models.primary]\nprovider = 'openai_compatible'",  # never a repo's either
     ],
 )
 def test_repo_cannot_set_anything_else(env: dict[str, str], repo: Path, toml: str) -> None:
@@ -299,6 +314,13 @@ def test_repo_malformed_toml_is_ignored(env: dict[str, str], repo: Path) -> None
 
 
 # user-level validation
+
+
+def test_remote_base_url_is_a_config_error(env: dict[str, str]) -> None:
+    """The loopback rule bites at load: a remote URL is refused, never a fallback."""
+    write_user(env, "[models.primary]\nbase_url = 'https://example.com/v1'\n")
+    with pytest.raises(ConfigError, match="loopback"):
+        load_config(None, env=env)
 
 
 def test_apple_remote_rejected(env: dict[str, str]) -> None:

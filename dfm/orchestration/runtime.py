@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Any
 
 from dfm.config import ConfigOverrides, DFMConfig, LoadedConfig, StateDirs, load_config, state_dirs
+from dfm.config.model import LocalModelSettings
 from dfm.execution import ExecutionEnvironment
 from dfm.integrations.mcp import MCPRegistry
 from dfm.integrations.reflex import ReflexProvider
@@ -28,6 +29,7 @@ from dfm.models.apple import AppleFMModel
 from dfm.models.base import Model
 from dfm.models.mlx.discovery import describe_dir
 from dfm.models.mlx.model import LocalModelSpec, MLXModel
+from dfm.models.openai_compat import OpenAICompatibleModel, lookup_catalog
 from dfm.models.pool import ModelPool
 from dfm.models.presets import performance_bounds
 from dfm.models.resources import Admission, ModelResourceManager
@@ -53,42 +55,64 @@ def _local_coders(
     primary: Model | None,
     small: Model | None,
 ) -> tuple[Model | None, Model | None]:
-    """Configured MLX coders (lazy: nothing loads until first use). Same weights → one instance."""
+    """Configured coders (lazy: nothing loads until first use). Same weights → one instance.
+
+    `mlx` reads weights off disk; `openai_compatible` points at a loopback endpoint already
+    verified by configuration (ADR 0018). Clockwise the slots may mix providers."""
     context_cap, pacing = performance_bounds(config.models)
 
     def bounded(ctx: int) -> int:
         return min(ctx, context_cap) if context_cap else ctx
 
-    if primary is None and config.models.primary.model:
-        path = Path(config.models.primary.model).expanduser()
-        primary = MLXModel(
-            LocalModelSpec(
-                "primary",
-                path,
-                path.name,
-                bounded(config.models.primary.context),
-                thermal_limit=pacing,
-                seed=config.models.seed,
-            ),
-            env,
-            resources=resources,
+    def endpoint(role: str, slot: LocalModelSettings) -> OpenAICompatibleModel:
+        entry, _matched = lookup_catalog(slot.model)
+        return OpenAICompatibleModel(
+            role,
+            base_url=slot.base_url,
+            model=slot.model,
+            api_key=slot.api_key,
+            timeout_s=float(slot.timeout_s),
+            native_tools=entry.native_tools,
+            thinking=entry.thinking,
+            context=bounded(min(entry.context, slot.context)),
         )
-    if small is None and config.models.fallback.model:
-        path = Path(config.models.fallback.model).expanduser()
-        same = isinstance(primary, MLXModel) and primary.spec.path.resolve() == path.resolve()
-        if not same:
-            small = MLXModel(
+
+    if primary is None and config.models.primary.model:
+        if config.models.primary.provider == "openai_compatible":
+            primary = endpoint("dfm-primary", config.models.primary)
+        else:
+            path = Path(config.models.primary.model).expanduser()
+            primary = MLXModel(
                 LocalModelSpec(
-                    "small",
+                    "primary",
                     path,
                     path.name,
-                    bounded(config.models.fallback.context),
+                    bounded(config.models.primary.context),
                     thermal_limit=pacing,
                     seed=config.models.seed,
                 ),
                 env,
                 resources=resources,
             )
+    if small is None and config.models.fallback.model:
+        if config.models.fallback.provider == "openai_compatible":
+            small = endpoint("dfm-small", config.models.fallback)
+        else:
+            path = Path(config.models.fallback.model).expanduser()
+            same = isinstance(primary, MLXModel) and primary.spec.path.resolve() == path.resolve()
+            if not same:
+                small = MLXModel(
+                    LocalModelSpec(
+                        "small",
+                        path,
+                        path.name,
+                        bounded(config.models.fallback.context),
+                        thermal_limit=pacing,
+                        seed=config.models.seed,
+                    ),
+                    env,
+                    resources=resources,
+                )
     return primary, small  # coder("primary") falls back to small when primary is None
 
 

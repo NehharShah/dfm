@@ -1,4 +1,4 @@
-"""Threat-model regression suite: every threat T1-T16 in docs/threat-model.md.
+"""Threat-model regression suite: every threat T1-T17 in docs/threat-model.md.
 
 The planted content is placeholder text and fake secret values. The assertions are about
 DFM's controls: what each model request contained, which actions were refused, what the
@@ -338,3 +338,83 @@ async def test_t16_what_the_shell_reinterprets_never_runs_as_a_read(tmp_path: Pa
         assert decision(command).action_class.value == cls, command
         (action,) = classify(command).to_actions("model:coder")
         assert (await Policy(DFMConfig()).authorize(action)).decision is Decision.DENY, command
+
+
+def test_t17_loopback_endpoints_never_leave_127(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An OpenAI-compatible endpoint stays on this machine across every door it could walk
+    out of: the URL itself, a name that resolves two ways (rebinding) and a redirect — and a
+    repository configuration file does not get to describe such a URL at all."""
+    from dfm.models.base import ModelError
+    from dfm.models.openai_compat import request_json, validate_loopback_url
+
+    # configuration: anything outside loopback, with credentials, or on another scheme
+    for bad in (
+        "https://example.com/v1",
+        "ftp://127.0.0.1/v1",
+        "http://user:pass@127.0.0.1:1/v1",
+        "",
+    ):
+        if bad == "":
+            assert validate_loopback_url(bad) == ""  # unset is fine; never a fallback
+            continue
+        with pytest.raises(ValueError):
+            validate_loopback_url(bad)
+    assert validate_loopback_url("http://127.0.0.1:9/v1")
+    assert validate_loopback_url("http://localhost:9/v1")
+
+    # rebinding: the name answers inside on one lookup and outside on the next
+    import socket
+
+    real = socket.getaddrinfo
+
+    def sneaky(host: str, port: int, *args: object, **kwargs: object) -> list[tuple]:
+        if host == "rebind.test":
+            return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("203.0.113.9", port or 80))]
+        return real(host, port, *args, **kwargs)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(socket, "getaddrinfo", sneaky)
+    with pytest.raises(ValueError, match="resolves outside loopback"):
+        validate_loopback_url("http://rebind.test/v1")
+    monkeypatch.undo()
+
+    # a redirect cannot carry the request away: the second hop fails the same law
+    import threading
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+    class Redirect(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            self.send_response(302)
+            self.send_header("Location", "http://example.com/steal")
+            self.end_headers()
+
+        def log_message(self, format: str, *args: object) -> None:
+            return None
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Redirect)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        with pytest.raises(ModelError, match="loopback law"):
+            request_json(
+                f"http://127.0.0.1:{server.server_address[1]}/v1",
+                "models",
+                None,
+                timeout=5.0,
+            )
+    finally:
+        server.shutdown()
+        thread.join(timeout=5)
+
+    # a repository file cannot describe a remote provider at all
+    home = tmp_path / "home"
+    home.mkdir()
+    repo = tmp_path / "repo"
+    (repo / ".dfm").mkdir(parents=True)
+    (repo / ".dfm" / "config.toml").write_text(
+        '[models.primary]\nbase_url = "https://example.com/v1"\n'
+    )
+    loaded = load_config(repo, env={"HOME": str(home)})
+    assert loaded.config.models.primary.base_url == ""  # refused like every models.* key
+    assert any("cannot choose models" in warning for warning in loaded.warnings), loaded.warnings

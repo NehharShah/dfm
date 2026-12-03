@@ -133,6 +133,63 @@ def run_checks(probe: Probe | None = None, loaded: LoadedConfig | None = None) -
                 )
             )
 
+    # ---- loopback model endpoints (issue #32)
+    if loaded is not None:
+        models = loaded.config.models
+        slots = [
+            (name, slot)
+            for name, slot in (("primary", models.primary), ("fallback", models.fallback))
+            if slot.provider == "openai_compatible"
+        ]
+        if not slots:
+            pass
+        elif not any(slot.base_url for _, slot in slots):
+            add(
+                CheckResult(
+                    "endpoint",
+                    "openai_compatible",
+                    Status.FAIL,
+                    "provider selected but base_url is not set",
+                    "dfm models use <name> --at http://127.0.0.1:PORT/v1",
+                    True,
+                )
+            )
+        else:
+            from dfm.models.base import ModelError
+            from dfm.models.openai_compat import lookup_catalog, request_json
+
+            for name, slot in slots:
+                if not slot.base_url:
+                    continue
+                try:
+                    request_json(slot.base_url, "models", None, api_key=slot.api_key, timeout=5.0)
+                except ModelError as exc:
+                    add(
+                        CheckResult(
+                            "endpoint",
+                            name,
+                            Status.FAIL,
+                            f"{slot.base_url}: {exc}",
+                            "start the local server it points at",
+                            True,
+                        )
+                    )
+                    continue
+                matched = lookup_catalog(slot.model or "")[1]
+                catalog = (
+                    "catalog matched"
+                    if matched
+                    else ("--no catalog entry: conservative defaults (8192 context, no tools)")
+                )
+                add(
+                    CheckResult(
+                        "endpoint",
+                        name,
+                        Status.OK if matched else Status.WARN,
+                        f"{slot.base_url} answers for {slot.model or '(no model name)'}; {catalog}",
+                    )
+                )
+
     # ---- machine
     if probe.system() == "Darwin":
         add(CheckResult("machine", "macOS", Status.OK, probe.mac_version() or "unknown version"))

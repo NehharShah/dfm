@@ -1,0 +1,46 @@
+# Model catalog for the `openai_compatible` provider (issue #32).
+# Longest prefix match against the model name the endpoint serves. A family that is not
+# here still works — with the conservative defaults: 8192 context, no native tool calls,
+# no thinking claim — and `dfm doctor` says so. Adding a family is a data edit, not code.
+
+[qwen]
+context = 32768
+native_tools = true
+thinking = "reasoning_effort"
+
+[gpt-oss]
+context = 32768
+native_tools = true
+thinking = "reasoning_effort"
+
+[gemma]
+context = 16384
+native_tools = false
+
+[llama]
+context = 16384
+native_tools = false
+
+[phi]
+context = 16384
+native_tools = false
+
+[mistral]
+context = 32768
+native_tools = true
+
+[devstral]
+context = 32768
+native_tools = true
+
+[codestral]
+context = 32768
+native_tools = true
+
+[deepseek]
+context = 32768
+native_tools = false
+
+[granite]
+context = 16384
+native_tools = false

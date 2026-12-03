@@ -21,11 +21,17 @@ Network rules are `allow`, `ask` or `deny`; `ask` with no interactive terminal m
 | `integrations.lsp.enabled` | bool | `True` | Diagnostics and symbols from the repository's language server, when it is installed. No server (or one that fails) changes nothing but the context source list. |
 | `models.apple.enabled` | bool | `True` |  |
 | `models.apple.remote` | bool | `False` |  |
-| `models.primary.provider` | one of `mlx` | `"mlx"` | Only local providers exist. A hosted provider name is a validation error, not a fallback. |
+| `models.primary.provider` | one of `mlx`, `openai_compatible` | `"mlx"` | Only local providers exist: "mlx" reads weights from disk, "openai_compatible" talks to a loopback endpoint (validated below). A hosted provider name is a validation error, not a fallback. |
 | `models.primary.model` | str | `""` |  |
+| `models.primary.base_url` | str | `""` | openai_compatible only: http(s)://<loopback or resolving-to-loopback host>[:port]/v1 ... checked at load and again at every connection and redirect (ADR 0018). Empty: unset. |
+| `models.primary.api_key` | str | `""` | only if the local server insists on one; never a hosted credential path |
+| `models.primary.timeout_s` | int | `60` |  |
 | `models.primary.context` | int | `32768` | target context; the resource manager may lower it. Below 1024 no agent step fits. |
-| `models.fallback.provider` | one of `mlx` | `"mlx"` | Only local providers exist. A hosted provider name is a validation error, not a fallback. |
+| `models.fallback.provider` | one of `mlx`, `openai_compatible` | `"mlx"` | Only local providers exist: "mlx" reads weights from disk, "openai_compatible" talks to a loopback endpoint (validated below). A hosted provider name is a validation error, not a fallback. |
 | `models.fallback.model` | str | `""` |  |
+| `models.fallback.base_url` | str | `""` | openai_compatible only: http(s)://<loopback or resolving-to-loopback host>[:port]/v1 ... checked at load and again at every connection and redirect (ADR 0018). Empty: unset. |
+| `models.fallback.api_key` | str | `""` | only if the local server insists on one; never a hosted credential path |
+| `models.fallback.timeout_s` | int | `60` |  |
 | `models.fallback.context` | int | `32768` | target context; the resource manager may lower it. Below 1024 no agent step fits. |
 | `models.thermal_limit` | one of `off`, `moderate`, `heavy` | `"moderate"` | macOS thermal pressure at which local generation slows down to let the laptop cool |
 | `models.seed` | int \| None | `None` | fixed sampling seed for reproducible runs (benchmarks); unset: a fresh one each process |
