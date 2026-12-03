@@ -49,6 +49,7 @@ SPEC_DEFAULTS = {
         "allow_production_cluster_writes": False,
     },
     "git": {"prefer_worktree_for_large_tasks": True},
+    "mcp": {"enabled": False, "servers": {}},
     "limits": {
         "read_text_bytes": 262144,
         "read_range_lines": 2000,
@@ -241,6 +242,7 @@ def test_repo_cannot_undo_what_the_user_tightened(
         "[limits]\ntask_minutes = 100000",  # above the model's ceiling: invalid, not a tighten
         "[verification]\ninner_scope = 'full'",  # the check strategy is the user's alone
         "[integrations.lsp]\nenabled = false",  # integrations are the user's alone to turn off
+        "[mcp]\nenabled = false",  # extension servers are the user's alone (never a repo's)
     ],
 )
 def test_repo_cannot_set_anything_else(env: dict[str, str], repo: Path, toml: str) -> None:

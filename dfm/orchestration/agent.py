@@ -17,6 +17,7 @@ that ran, with its exit code. Anything not backed by evidence is listed under
 from __future__ import annotations
 
 import hashlib
+import json
 import re
 import shlex
 import time
@@ -43,7 +44,7 @@ from dfm.models.base import (
 from dfm.models.structured import structured
 from dfm.observability.metrics import metric
 from dfm.orchestration.runtime import Runtime
-from dfm.policy import ActionClass
+from dfm.policy import ActionClass, Decision, ProposedAction
 from dfm.provenance import ContextItem
 from dfm.recovery import Checkpointer, Stage
 from dfm.repository.intelligence import RepositoryIntelligence, gather
@@ -149,7 +150,9 @@ def _changes_per_step(item: ContextItem, modified: set[str]) -> bool:
 
 
 class AgentAction(BaseModel):
-    action: Literal["read", "search", "patch", "create", "run", "test", "done", "give_up"]
+    action: Literal[
+        "read", "search", "patch", "create", "run", "test", "done", "give_up", "call_tool"
+    ]
     reason: str = Field(description="One sentence: why this step")
     path: str | None = Field(default=None, description="File path for read / patch / create")
     start: int | None = Field(default=None, description="First line to read (1-based)")
@@ -159,9 +162,27 @@ class AgentAction(BaseModel):
     replace: str | None = Field(default=None, description="New text (patch)")
     content: str | None = Field(default=None, description="Full content of a new file (create)")
     command: str | None = Field(default=None, description="Shell command (run)")
+    server: str | None = Field(default=None, description="Registered MCP server (call_tool)")
+    tool: str | None = Field(default=None, description="Registered tool name (call_tool)")
+    args: str | None = Field(
+        default=None,
+        description="Arguments for call_tool: a JSON object string (a plain object is also accepted)",
+    )
     summary: str | None = Field(
         default=None, description="What was done or why stopping (done / give_up)"
     )
+
+    @field_validator("args", mode="before")
+    @classmethod
+    def _json_args(cls, value: Any) -> Any:
+        """Models send either the object or its string form."""
+        return (
+            value
+            if isinstance(value, str)
+            else json.dumps(value, default=str)
+            if value is not None
+            else None
+        )
 
     @field_validator("command", mode="before")
     @classmethod
@@ -346,7 +367,7 @@ _WORKFLOW_WEAKENERS = re.compile(
 )
 
 
-_DATA_ACTIONS = {"read", "search", "run", "test"}
+_DATA_ACTIONS = {"read", "search", "run", "test", "call_tool"}
 
 
 def weakens_checks(path: str, before: str, after: str) -> str | None:
@@ -774,6 +795,7 @@ class AgentLoop:
             self.commands = self.adapter.commands(self.rt.repo, canon)
         # the repository's language server (may be none; the provider then never starts one)
         self.rt.lsp.bind(self.adapter.lsp_server() if self.adapter is not None else None)
+        await self.rt.mcp.refresh()  # discover opted-in MCP tools; disabled: an instant no-op
         self.rt.event("repocanon_loaded", state=self.intel.freshness.get("RepoCanon"))
         self.rt.event("repokg_loaded", state=self.intel.freshness.get("RepoKG"))
         baseline = await self.run_tests()
@@ -830,6 +852,22 @@ class AgentLoop:
                 )
             )
         return failures
+
+    def _toolset(self, tools: tuple[dict[str, Any], ...]) -> tuple[dict[str, Any], ...]:
+        """The fixed action list gains `call_tool` only when the developer opted in and a
+        server has tools (the catalog rides in the description). Answer/question mode passes
+        its own narrower list and never sees it (identity check: ACTION_TOOLS, nothing else)."""
+        if tools is not ACTION_TOOLS or not self.rt.mcp.tools:
+            return tools
+        catalog = self.rt.mcp.catalog()
+        call_tool = _tool(
+            "call_tool",
+            "Invoke a registered MCP tool. Registered now:\n" + (catalog or "none"),
+            server="str",
+            tool="str",
+            args="str?",
+        )
+        return (*tools, call_tool)
 
     def _compact_history(self) -> None:
         """Past HISTORY_CHARS, fold the oldest steps into one line each. Unlike a sliding window
@@ -888,6 +926,7 @@ class AgentLoop:
         extra = [self.rt.lsp.collector()]
         if self.rt.reflex.enabled:
             extra.append(self.rt.reflex.collector(self.rt.repo))
+        tools = self._toolset(tools)
         engine = ContextEngine(self.rt.env, self.intel, extra=extra)
         focus = self._lsp_focus()
         bundle = await engine.build(
@@ -949,7 +988,7 @@ class AgentLoop:
             model=self.coder.name,
             step=step,
             action=action.action,
-            target=action.path or action.pattern or action.command,
+            target=action.path or action.pattern or action.command or action.tool,
             reason=action.reason,
             latency_ms=int((time.monotonic() - started) * 1000),
         )
@@ -1039,6 +1078,47 @@ class AgentLoop:
                     f"(exit {result.exit_code})\n{out}"
                 )
             return f"exit {result.exit_code}\n{out}"
+        if a == "call_tool":
+            if not action.server or not action.tool:
+                return "error: call_tool needs server and tool"
+            spec = self.rt.mcp.tool(action.server, action.tool)
+            if spec is None:
+                known = ", ".join(t.dotted for t in self.rt.mcp.tools) or "none registered"
+                return (
+                    f"error: no registered tool {action.server}.{action.tool} (available: {known})"
+                )
+            try:
+                parsed: Any = json.loads(action.args) if action.args else {}
+            except json.JSONDecodeError:
+                return "error: args must be a JSON object"
+            if not isinstance(parsed, dict):
+                return "error: args must be a JSON object"
+            arguments = cast(dict[str, Any], parsed)
+            # the same authority chain as any other tool: policy decides, nobody self-authorizes
+            action_class = ActionClass.SAFE_READ if spec.read_only else ActionClass.WORKTREE_WRITE
+            verdict = await self.rt.policy.authorize(
+                ProposedAction(
+                    "process",
+                    action_class,
+                    f"mcp {spec.dotted} {json.dumps(arguments, default=str)[:200]}",
+                    "model:coder",
+                    target=spec.dotted,
+                )
+            )
+            if verdict.decision is not Decision.ALLOW:
+                self.rt.event(
+                    "tool_call", server=spec.server, tool=spec.name, ok=False, reason=verdict.reason
+                )
+                return f"refused by policy: {verdict.reason}. Do not retry this tool."
+            try:
+                text = await self.rt.mcp.call(spec, arguments)
+            except Exception as exc:
+                self.rt.event(
+                    "tool_call", server=spec.server, tool=spec.name, ok=False, error=str(exc)[:300]
+                )
+                return f"error: {spec.dotted}: {exc}"
+            self.rt.event("tool_call", server=spec.server, tool=spec.name, ok=True, chars=len(text))
+            return text[:3000] or "(the tool returned nothing)"
         if a == "test":
             report = await self.run_tests()
             if report is None:

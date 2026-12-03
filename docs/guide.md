@@ -311,7 +311,33 @@ already staged**, with the same approval gate, and never pushes; pushing, deleti
 and rewriting history each stay their own explicit, separately approved acts (and the
 classifier rejects their force forms outright).
 
+### MCP tools (opt-in)
+
+Add local (stdio) tool servers from **your** configuration file — a repository can never add
+one or turn this on:
+
+```toml
+[mcp]
+enabled = true
+
+[mcp.servers.my-helper]
+command = ["python", "/path/to/my_mcp_server.py"]
+timeout_s = 30
+```
+
+On the next request DFM greets the server, validates the tools it publishes (name and
+object schema) and offers the rest to the model as one extra action, `call_tool`, with the
+list — `server.tool (read-only)` or `(may write)` — in its description. Every call goes
+through the same chain as a built-in tool: policy decides (read-only tools classify like a
+read, anything else like a worktree write), the server runs inside the repository's sandbox
+with no network approval, the response reaches the model as redacted, untrusted data capped
+in size, and both the policy decision and a `tool_call` event land in the session trace.
+Servers that crash, time out or send malformed replies become ordinary observations; after
+two transport failures the server is retired for the session with its reason. There is no
+URL form: DFM connects over stdio only, on this machine, to programs you configured.
+
 ## Offline behaviour
+
 
 Offline, DFM can analyze repositories, route with Apple FM, code with the local model, build and
 test in the sandbox, start local services, review diffs, inspect logs, use cached GitHub data,

@@ -60,6 +60,22 @@ class LocalModelSettings(_Section):
     context: int = Field(default=32768, ge=1024)
 
 
+class MCPServer(_Section):
+    """One opt-in stdio server. There is no URL field: remote servers are not representable
+    here (issue #27 — they would be an explicit network decision of their own)."""
+
+    command: list[str] = []
+    enabled: bool = True
+    timeout_s: int = Field(default=30, ge=1, le=600)
+
+
+class MCPSettings(_Section):
+    """Model Context Protocol servers: off until the developer opts in, stdio only."""
+
+    enabled: bool = False
+    servers: dict[str, MCPServer] = {}
+
+
 class ModelsSettings(_Section):
     apple: AppleModelSettings = Field(default_factory=AppleModelSettings)
     primary: LocalModelSettings = Field(default_factory=LocalModelSettings)
@@ -133,3 +149,4 @@ class DFMConfig(_Section):
     git: GitSettings = Field(default_factory=GitSettings)
     limits: LimitsSettings = Field(default_factory=LimitsSettings)
     verification: VerificationSettings = Field(default_factory=VerificationSettings)
+    mcp: MCPSettings = Field(default_factory=MCPSettings)
