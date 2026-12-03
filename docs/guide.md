@@ -175,6 +175,17 @@ it was. `dfm benchmark --reference` replays each fixture's canned reference solu
 at all — it tests the harness and the fixtures, not DFM — and CI runs it on every pull request, so
 a failure there is a real regression, not a model's mood.
 
+To measure the selective checks against the old whole-suite-after-every-edit strategy, run both
+ablations and compare the `mean wall` and `success` rows of each `results.md`:
+
+```bash
+dfm benchmark --ablation coder --ablation +per-edit-tests --model <your-model> \
+  --save-baseline ~/dfm-bench/<dfm-version>-<model>.json
+```
+
+The two ablations differ in exactly one setting (`verification.inner_scope`), so a difference in
+elapsed time or task success is the strategy's, not the machine's or the model's.
+
 #### With a local model
 
 The reference run proves the fixtures; a live run measures DFM. Run it locally on Apple Silicon:
@@ -208,9 +219,13 @@ The reference run proves the fixtures; a live run measures DFM. Run it locally o
    any local services the tests need.
 2. **Act.** The coder proposes one action at a time. DFM executes it through policy and the
    sandbox and returns the result.
-3. **Repair.** Tests rerun after each edit. Repeated identical failures stop the loop, as do the
-   step limit, the repair budget, the task token budget (`limits.task_output_tokens`) and the
-   time limit (`limits.task_minutes`).
+3. **Repair.** After an edit DFM checks only what the edit could have broken — the failing test
+   it is repairing while one is red, a type/compile check while the suite is green — and runs
+   the whole suite again at final verification (`[verification]` in your config tunes this:
+   `inner_scope` chooses the strategy, `inner_time_s` caps an inner check,
+   `full_run_budget` bounds whole-suite runs between edits). Repeated identical failures stop
+   the loop, as do the step limit, the repair budget, the task token budget
+   (`limits.task_output_tokens`) and the time limit (`limits.task_minutes`).
 4. **Verify.** Tests, type check, lint and structural impact. The report lists what ran and
    passed; everything else appears under "Not verified".
 

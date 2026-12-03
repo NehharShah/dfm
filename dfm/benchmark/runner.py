@@ -58,6 +58,9 @@ ABLATIONS: dict[str, dict[str, Any]] = {
     },
     "+apple": {},  # every integration on (as configured), Apple FM routing included
     "full": {},  # the developer's configuration as it is
+    # strategy comparison, not an integration: everything "coder" does, but the legacy
+    # whole-suite-after-every-edit inner checks, so `coder` vs this is the #23 comparison
+    "+per-edit-tests": {**_OFF, "verification.inner_scope": "full"},
 }
 
 

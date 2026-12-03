@@ -16,6 +16,7 @@ that ran, with its exit code. Anything not backed by evidence is listed under
 
 from __future__ import annotations
 
+import hashlib
 import re
 import shlex
 import time
@@ -232,13 +233,19 @@ class Answer:
     steps: int
 
 
-@dataclass(frozen=True)
+@dataclass
 class Evidence:
     claim: str
     command: str
     exit_code: int | None
     ok: bool
     detail: str = ""
+    # what kind of check produced this: "targeted" (a subset), "full" (the whole suite),
+    # "static" (type check / lint) or "ci-step"; how broad the result is, recorded with it
+    scope: str = "full"
+    recorded_at: float = 0.0  # time.time() at the moment the result was observed
+    fingerprint: str = ""  # hash of the files that had changed when this result was observed
+    stale: bool = False  # a later edit made this result describe an older tree
 
 
 @dataclass
@@ -246,17 +253,36 @@ class VerificationLedger:
     entries: list[Evidence] = field(default_factory=lambda: [])
 
     def record(
-        self, claim: str, command: str, exit_code: int | None, ok: bool, detail: str = ""
+        self,
+        claim: str,
+        command: str,
+        exit_code: int | None,
+        ok: bool,
+        detail: str = "",
+        scope: str = "full",
+        fingerprint: str = "",
     ) -> Evidence:
-        evidence = Evidence(claim, command, exit_code, ok, detail)
+        evidence = Evidence(claim, command, exit_code, ok, detail, scope, time.time(), fingerprint)
         self.entries.append(evidence)
         return evidence
 
     def verified(self) -> list[Evidence]:
-        return [e for e in self.entries if e.ok]
+        """Results that still describe the repository as it is now."""
+        return [e for e in self.entries if e.ok and not e.stale]
 
     def failed(self) -> list[Evidence]:
         return [e for e in self.entries if not e.ok]
+
+    def invalidate_tests(self) -> None:
+        """A file changed after these runs: their green describes the tree as it was, and no
+        later report may lean on it. The next result recorded — the final verification's own —
+        is what the completion decision reads."""
+        for e in self.entries:
+            if e.ok and not e.stale:
+                e.stale = True
+                e.detail = (f"{e.detail} | " if e.detail else "") + (
+                    "stale: files changed after this run"
+                )
 
 
 @dataclass
@@ -287,7 +313,10 @@ class TaskOutcome:
             "",
             *section(
                 "Verified",
-                [f"{e.claim}: `{e.command}` (exit {e.exit_code})" for e in self.verified],
+                [
+                    f"{e.claim} [{e.scope}]: `{e.command}` (exit {e.exit_code})"
+                    for e in self.verified
+                ],
             ),
         ]
         lines += ["", "Architecture", f"- {self.architecture or 'not analyzed'}"]
@@ -376,6 +405,8 @@ class AgentLoop:
         self.struggling = False  # the last step failed: think harder on the next one
         self.token_budget = config.limits.task_output_tokens
         self.time_limit_s = config.limits.task_minutes * 60.0
+        self.verification = config.verification
+        self.full_runs = 0  # whole-suite runs after edits; the budget above bounds them
         self.started = time.monotonic()  # reset when a task starts
         self.compacted: list[str] = []  # one line per step that left the verbatim history
         self.repair_budget = repair_budget
@@ -428,8 +459,9 @@ class AgentLoop:
             )
             self.last_report = report
             return report
-        self.rt.event("test_started", argv=list(cmd.argv))
-        outcome = await self.dfm_runner.run(cmd.argv, cwd=cmd.cwd, timeout=600)
+        self.rt.event("test_started", argv=list(cmd.argv), scope=self._scope_of(cmd))
+        timeout = self.verification.inner_time_s if cmd.source == "targeted" else 600
+        outcome = await self.dfm_runner.run(cmd.argv, cwd=cmd.cwd, timeout=timeout)
         if outcome.result is None:
             report = TestReport("refused", ran=False)
             report.errors.append(f"policy refused {cmd}: {outcome.verdicts[-1].reason}")
@@ -447,10 +479,150 @@ class AgentLoop:
             passed=report.passed,
             failed=len(report.failed),
             ran=report.ran,
+            scope=self._scope_of(cmd),
             error=None if report.ran or not report.errors else report.errors[0][:300],
         )
         self.last_report = report
         return report
+
+    @staticmethod
+    def _scope_of(cmd: ToolCommand) -> str:
+        """How broad a check is: adapters mark the narrow ones with their source."""
+        return "targeted" if cmd.source == "targeted" else "full"
+
+    def _corpus_fingerprint(self) -> str:
+        """What verification was measured against: every file changed so far, hashed. Stored in
+        the ledger so a later edit can say exactly what an older result no longer covers."""
+        if not self.fs.modified:
+            return ""
+        parts = [
+            f"{path}:{file_hash(self.rt.repo / path) or 'deleted'}"
+            for path in sorted(self.fs.modified)
+        ]
+        return hashlib.sha256("|".join(parts).encode()).hexdigest()[:16]
+
+    def _record_tests(self, claim: str, command: str, report: TestReport, scope: str) -> None:
+        self.ledger.record(
+            claim,
+            command,
+            report.exit_code,
+            report.ok,
+            report.summary(),
+            scope=scope,
+            fingerprint=self._corpus_fingerprint(),
+        )
+
+    async def _tests_after_edit(self) -> tuple[TestReport | None, str]:
+        """Checks between edits, scoped to what the edit could have broken
+        (`verification.*`). The baseline and the final verification always run everything;
+        what this decides is only how much runs while the loop is still working. Returns the
+        report (when something ran) and the history label to show the model.
+        """
+        cfg = self.verification
+
+        async def full_suite() -> tuple[TestReport | None, str]:
+            if self.full_runs >= cfg.full_run_budget:
+                self.rt.event(
+                    "note",
+                    text="inner full-suite runs used up (verification.full_run_budget)",
+                )
+                return None, (
+                    "Tests skipped after this edit: the inner full-suite budget "
+                    "(verification.full_run_budget) is used up. The full suite runs again as "
+                    "part of final verification; coverage in between is what this edit touched."
+                )
+            report = await self.run_tests()
+            if report is None:
+                return None, ""
+            self.full_runs += 1
+            self._record_tests(
+                "tests pass" if report.ok else "tests run",
+                str(self.commands.test) if self.commands and self.commands.test else "tests",
+                report,
+                scope="full",
+            )
+            return report, "Tests after the edit:"
+
+        if cfg.inner_scope == "full":
+            return await full_suite()  # the original strategy: the suite after every edit
+
+        failing = self.last_report is not None and not self.last_report.ok
+        if failing and self.last_report is not None:
+            if self.last_report.framework == "type check":
+                # the last failure was the type check itself: staying on it is the repair loop
+                report, note = await self._inner_static_check()
+                if report is not None:
+                    return report, note
+            # the repair loop: something is red in the suite, rerun just it
+            if (
+                self.last_report.failed
+                and self.adapter is not None
+                and self.commands is not None
+                and self.commands.test is not None
+            ):
+                failure = self.last_report.failed[0]
+                targeted = self.adapter.targeted_test(self.rt.repo, self.commands, failure)
+                if targeted is not None:
+                    report = await self.run_tests(command=targeted)
+                    if report is not None:
+                        self._record_tests(
+                            "tests pass" if report.ok else "tests run",
+                            str(targeted),
+                            report,
+                            scope="targeted",
+                        )
+                        return report, f"Tests after the edit (targeted at {failure.id}):"
+            report, label = await full_suite()  # this failure has no narrower form
+            if report is not None or label:
+                return report, label
+            return None, (
+                "Nothing ran after this edit (no test command for this repository). Final "
+                "verification reports what could and could not be checked."
+            )
+
+        # the suite is green: a type/compile check says far more per second than red tests
+        report, note = await self._inner_static_check()
+        if report is not None:
+            return report, note
+        return None, note or (
+            "No type check is configured and the last suite run passed: nothing runs after this "
+            "edit. Final verification runs the whole suite, type check and lint again."
+        )
+
+    async def _inner_static_check(self) -> tuple[TestReport | None, str]:
+        """The type/compile check as the inner signal when tests are green: one command, scoped
+        and quick. A failure comes back as a report with its exact output, so it feeds the same
+        bounded repair loop."""
+        if self.commands is None or self.commands.check is None:
+            return None, ""
+        cmd = self.commands.check
+        self.rt.event("test_started", argv=list(cmd.argv), scope="static")
+        outcome = await self.dfm_runner.run(
+            cmd.argv, cwd=cmd.cwd, timeout=self.verification.inner_time_s
+        )
+        if outcome.result is None:
+            return None, "Type check after the edit: refused by policy, skipped."
+        tail = (outcome.result.stdout + outcome.result.stderr)[-2000:]
+        report = TestReport(
+            "type check",
+            errors=[] if outcome.result.exit_code == 0 else [tail],
+            exit_code=outcome.result.exit_code,
+        )
+        self.rt.event(
+            "test_finished",
+            argv=list(cmd.argv),
+            ok=report.ok,
+            passed=0,
+            failed=0,
+            ran=True,
+            scope="static",
+            error=None if report.ok else tail[:300],
+        )
+        self.last_report = report
+        # a different claim than final verification's, so an earlier red here cannot block the
+        # final green (and an edit marks it stale alongside every other result)
+        self._record_tests("type check after edit", str(cmd), report, scope="static")
+        return report, "Type check after the edit:"
 
     def _generated_refusal(self, rel: str) -> str | None:
         """Generated files are edited through their source (unless explicitly overridden)."""
@@ -540,7 +712,15 @@ class AgentLoop:
         outcome = await self.dfm_runner.run(command.argv, cwd=command.cwd, timeout=600)
         result = outcome.result
         if result is None:
-            self.ledger.record(claim, str(command), None, False, "refused by policy")
+            self.ledger.record(
+                claim,
+                str(command),
+                None,
+                False,
+                "refused by policy",
+                scope="static",
+                fingerprint=self._corpus_fingerprint(),
+            )
             return
         self.ledger.record(
             claim,
@@ -548,6 +728,8 @@ class AgentLoop:
             result.exit_code,
             result.exit_code == 0,
             (result.stdout + result.stderr)[-400:],
+            scope="static",
+            fingerprint=self._corpus_fingerprint(),
         )
 
     # ---------------------------------------------------------------- stages
@@ -812,6 +994,8 @@ class AgentLoop:
                 report.exit_code,
                 ok,
                 report.summary(),
+                scope="full",
+                fingerprint=self._corpus_fingerprint(),
             )
             if not ok:
                 not_verified.append(f"tests: {report.summary()}")
@@ -819,7 +1003,13 @@ class AgentLoop:
         if self.target is not None:
             passed, tail = await self.run_target()
             self.ledger.record(
-                "CI step passes", str(self.target), 0 if passed else 1, passed, tail[-400:]
+                "CI step passes",
+                str(self.target),
+                0 if passed else 1,
+                passed,
+                tail[-400:],
+                scope="ci-step",
+                fingerprint=self._corpus_fingerprint(),
             )
             if not passed:
                 not_verified.append(f"CI step `{self.target}` still fails")
@@ -1088,6 +1278,8 @@ class AgentLoop:
             if action.action in {"patch", "create"} and observation.startswith(
                 ("patched", "created")
             ):
+                # the tree just changed: every earlier result describes the previous one
+                self.ledger.invalidate_tests()
                 if self.target is not None:
                     passed, tail = await self.run_target()
                     self.history.append(
@@ -1096,11 +1288,9 @@ class AgentLoop:
                     )
                     if passed and self.commands is None:
                         continue
-                report = await self.run_tests()
+                report, label = await self._tests_after_edit()
                 if report is not None:
-                    self.history.append(
-                        "Tests after the edit:\n" + untrusted_block("test-output", compress(report))
-                    )
+                    self.history.append(label + untrusted_block("test-output", compress(report)))
                     self.struggling = not report.ok
                     if not report.ok:
                         repairs += 1
@@ -1123,6 +1313,8 @@ class AgentLoop:
                             self.history.append(
                                 "The last edit did not change the failure. Re-read the failing code and try a different approach."
                             )
+                elif label:  # nothing ran here — budget or no check; that is told, not silent
+                    self.history.append(label)
 
         metric("agent.steps", steps)
         not_verified, risks, architecture = await self._verify()

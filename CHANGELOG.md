@@ -5,6 +5,19 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning:
 
 ## [Unreleased]
 
+### Added
+
+- Between edits DFM now runs only what an edit could have broken: the failing test it is
+  repairing while one is red, or a type/compile check while the suite is green — the whole
+  suite runs at the baseline and again at final verification. `[verification]` controls it
+  (`inner_scope`, `inner_time_s`, `full_run_budget`); the report and the session trace say
+  when a whole-suite run was skipped for budget. Every result in the verification ledger
+  records its scope, time and a fingerprint of the changed files, and each edit stale-marks
+  earlier passes so nothing completes against an old green (#23).
+- The `+per-edit-tests` benchmark ablation reproduces the original whole-suite-after-every-edit
+  strategy, so `dfm benchmark --ablation coder --ablation +per-edit-tests` compares the two on
+  elapsed time and task success (#23).
+
 ## [0.0.13] - 2026-12-02
 
 ### Added

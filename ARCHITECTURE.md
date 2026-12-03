@@ -94,7 +94,7 @@ sequenceDiagram
         M-->>D: one action (read · search · patch · create · run · test · done · give_up)
         D->>T: execute through policy (ask the developer when required)
         T-->>D: observation (untrusted)
-        D->>T: after an edit, rerun tests (on failure, repair at higher reasoning)
+        D->>T: after an edit, run the affected check (targeted test or type check; repair on failure)
     end
     D->>T: verify: tests, type check, lint, CI step, Git guard, structural diff
     D-->>U: report: changes, what was verified, what was not, risks
@@ -164,10 +164,15 @@ Refusals, patch conflicts and test failures are returned as observations.
   to one line each. History changes only at compaction, so the prefix cache stays valid. A step
   whose prompt does not fit the model's context is retried once with every earlier step folded
   and half the repository context.
-- **Limits.** Tests rerun after each edit. A repair budget, no-progress detection, a step limit
-  and a task token budget bound the loop.
-- **Verification ledger.** At the end DFM runs tests, type check and lint, the CI step when
-  reproducing CI, Git safety checks and a RepoKG structural diff. The final status is derived
+- **Limits.** After each edit DFM runs the check scoped to the change (the failing test in the
+  repair loop, else the type/compile check; `verification.inner_scope` selects the strategy,
+  `inner_time_s` the cap and `full_run_budget` bounds whole-suite runs between edits). The whole
+  suite runs at the baseline and again at final verification. A repair budget, no-progress
+  detection, a step limit and a task token budget bound the loop.
+- **Verification ledger.** Each result records the command, its exit code, its scope (targeted,
+  full, static, ci-step), when it was observed and a fingerprint of the changed files; a later
+  edit stale-marks earlier passes. At the end DFM runs tests, type check and lint, the CI step
+  when reproducing CI, Git safety checks and a RepoKG structural diff. The final status is derived
   from the ledger alone.
 
 ### Models
