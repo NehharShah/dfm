@@ -33,6 +33,7 @@ PRIORITY: dict[str, int] = {
     "test": 8,
     "neighbor": 9,
     "docs": 10,
+    "instructions": 11,  # repository instruction files: below every other context class
 }
 
 _TRUST: dict[str, str] = {

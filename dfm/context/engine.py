@@ -22,7 +22,11 @@ from dfm.execution import BoundaryViolation, ExecutionEnvironment
 from dfm.integrations.repocanon import COMMAND_KINDS, boundaries, package_for, scoped_commands
 from dfm.integrations.repokg import module_for, neighborhood
 from dfm.provenance import PRIORITY, ContextItem
-from dfm.repository.intelligence import RepositoryIntelligence, readme_excerpt
+from dfm.repository.intelligence import (
+    RepositoryIntelligence,
+    instruction_items,
+    readme_excerpt,
+)
 from dfm.secrets import is_secret_path, redact_diff, redact_secret_file
 from dfm.tools.filesystem.kinds import STREAMABLE, FileKind, classify_file, read_range, stub
 
@@ -376,6 +380,8 @@ class ContextEngine:
                 )
         candidates += await asyncio.to_thread(self._tests_and_neighbors, task)
         candidates += self._docs()
+        # AGENTS/CLAUDE hierarchy + skills: untrusted repository instructions (issue #42)
+        candidates += await asyncio.to_thread(instruction_items, self.env.repo_root, self.env.cwd)
 
         candidates.sort(key=lambda i: (i.priority, -i.confidence))
         chosen: list[ContextItem] = []

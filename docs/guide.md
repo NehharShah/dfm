@@ -549,6 +549,16 @@ integrations and standing worktree consent off, and lower `limits.*`. Every othe
 anything under `[models]`, is ignored with a warning (`dfm config show` lists where each value
 came from). Your own `~/.config/dfm/config.toml` is the only place policy is loosened.
 
+### Repository instructions (AGENTS.md)
+
+DFM reads `AGENTS.md` and `CLAUDE.md` hierarchically — repository root down to the directory
+you are working in — plus root-level `.agents/skills/*/SKILL.md`, as **untrusted context**:
+each enters with its path and line range, wrapped as repository data (markers inside are
+bracketed, `trust="untrusted"`, the lowest priority tier), under a shared 20 KB cap whose
+truncation announces itself in-content. Your conventions shape style and suggested commands;
+they grant no permission (policy never asks them) and they are never your voice in the
+conversation — that stays `session/prompt` (and `-p`/the REPL) only.
+
 ## Fixed safeguards
 
 Regardless of configuration, DFM does not send code or prompts to hosted models; push,
