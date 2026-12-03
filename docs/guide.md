@@ -452,6 +452,25 @@ after — nothing waits) and `… hook done exit=N` at the end; it is your own f
 run directly, never shell-interpreted by DFM. On a real terminal a bell and window title
 mark completion; pipes see neither.
 
+### Run receipts
+
+Every agent run leaves `<session>.receipt.json` beside its trace: the base commit, a diff
+hash, the changed files with content fingerprints taken at verification time, **every
+verification that ran** (green, red and stale alike), what was **not** verified, and which
+model/profile/seed ran. Receipts pass the trace's redaction on their way out, so they cannot
+carry what a trace would not.
+
+```bash
+dfm receipt <session>.receipt.json             # a PR-shaped Markdown summary
+dfm receipt <session>.receipt.json --json      # the raw artifact
+dfm verify-receipt <session>.receipt.json      # re-hash the tree; exit 1 when it moved
+```
+
+`verify-receipt` is the check that a green in a PR description still means green *today*:
+edit one of the receipt's files afterwards and it fails, naming the file. The published
+contract lives at [`protocol/dfm-receipt-v1.schema.json`](protocol/dfm-receipt-v1.schema.json);
+exit codes: 0 match, 1 mismatch, 2 not a receipt.
+
 ## Offline behaviour
 
 

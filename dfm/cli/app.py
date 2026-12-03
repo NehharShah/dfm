@@ -29,6 +29,7 @@ from dfm.cli.logs_cmd import inspect_log
 from dfm.cli.memory_cmd import memory_app
 from dfm.cli.models_cmd import models_app
 from dfm.cli.processes_cmd import processes_app
+from dfm.cli.receipt_cmd import receipt, verify_receipt
 from dfm.cli.repo_cmd import repo_app
 from dfm.cli.review_cmd import review, security_review
 from dfm.cli.services_cmd import services
@@ -57,6 +58,8 @@ app.command("commit")(commit)
 app.command("switch")(switch)
 app.command("acp")(acp)
 app.command("ask")(ask)
+app.command("receipt")(receipt)
+app.command("verify-receipt")(verify_receipt)
 app.command("plan")(plan)
 app.command("implement")(implement)
 app.command("resume")(resume)
