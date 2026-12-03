@@ -190,6 +190,31 @@ def run_checks(probe: Probe | None = None, loaded: LoadedConfig | None = None) -
                     )
                 )
 
+    if loaded is not None and loaded.config.models.primary.model:
+        from dfm.config import state_dirs
+        from dfm.models.profile import load_profile
+
+        profile = load_profile(state_dirs().data, loaded.config.models.primary.model)
+        if profile is None:
+            add(
+                CheckResult(
+                    "profile",
+                    "calibration",
+                    Status.WARN,
+                    f"no profile for {loaded.config.models.primary.model} — conservative defaults",
+                    "dfm models calibrate <model>",
+                )
+            )
+        else:
+            add(
+                CheckResult(
+                    "profile",
+                    "calibration",
+                    Status.OK,
+                    f"{profile.model}: {profile.summary()}",
+                )
+            )
+
     # ---- machine
     if probe.system() == "Darwin":
         add(CheckResult("machine", "macOS", Status.OK, probe.mac_version() or "unknown version"))

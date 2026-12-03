@@ -432,7 +432,31 @@ Usage: dfm models [OPTIONS] COMMAND [ARGS]...
 ╭─ Commands ───────────────────────────────────────────────────────────────────────────────────────╮
 │ recommend  Pick dfm-primary (largest that fits) and dfm-small for this machine.                  │
 │ use        Switch the primary model: one config line, never a provider escape.                   │
+│ calibrate  Run the short fixed benchmark and write this model's local harness profile.           │
 │ eval       Load a model and run DFM's three-task coding check (local, offline, reproduced).      │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+```
+
+## dfm models calibrate
+
+```text
+Usage: dfm models calibrate [OPTIONS] {model}
+
+ Run the short fixed benchmark and write this model's local harness profile.
+
+ A profile may only be below the shipped defaults, never above them. Nothing downloads
+ anything here: the model must already be a configured endpoint or weights on disk.
+
+╭─ Arguments ──────────────────────────────────────────────────────────────────────────────────────╮
+│ *    model      <str>  Configured model name (use the exact string in your config), or a weights │
+│                        path.                                                                     │
+│                        [required]                                                                │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ --repeat                 <int>  Benchmark repeats per task (1). [default: 1]                     │
+│ --tasks                  <str>  Comma-separated fixture ids (default: a fixed set).              │
+│ --save      --no-save           Write the local profile (default yes). [default: save]           │
+│ --help                          Show this message and exit.                                      │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
 ```
 

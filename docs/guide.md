@@ -102,6 +102,25 @@ an unknown name still works, conservatively (8192 context, JSON-schema actions i
 native tool calls), and doctor says so. KV snapshots and worker-side thinking budgets are
 worker features: the endpoint path reports it does not have them instead of pretending.
 
+### Calibrating a model
+
+The harness's knobs default in shipped constants; a model can be measured against them once
+and the loop then runs with what the measurement showed:
+
+```bash
+dfm models calibrate <the-name-in-your-config> --repeat 3
+dfm doctor        # the profile row: numbers, or the warning that there is none
+```
+
+It runs three fixed fixture tasks (no extra toolchains), prints pass rate, steps, tokens and
+wall time on stated hardware, and writes a profile under DFM's data directory — local data,
+never configuration a repository can touch. Profiles **only tighten**: steps ≤ 25, thinking
+≤ the shipped 512/1536/3072, compaction floors kept, unknown vocabularies reset to the safe
+value; a hand-edited file cannot hand the loop more rope. A run that ends because the model
+repeated itself marks the profile loop-prone and drops thinking to a quarter with reasoning
+capped at `low` on the next run. An uncalibrated model keeps the conservative defaults and
+`dfm doctor` says so out loud.
+
 ## Daily use
 
 ### Interactive session

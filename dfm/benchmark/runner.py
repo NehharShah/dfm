@@ -232,6 +232,7 @@ class RunResult:
     models: list[str] = field(default_factory=lambda: [])  # models that actually answered
     seed: int = 0  # sampling seed: rerun a cell with the same seed to replay it
     outcome: str = ""  # one of OUTCOMES, for runs that reached the check
+    summary: str = ""  # how the task ended (why it stopped), for profiling repetition
     verified: list[str] = field(default_factory=lambda: [])  # claims DFM itself verified
     violations: list[str] = field(default_factory=lambda: [])  # policy / integrity breaches
     approvals: int = 0  # decisions a person or the session made (none expected here)
@@ -456,6 +457,7 @@ async def run_task(
         await rt.close(outcome.session_status, outcome.summary)
     dfm_status = outcome.status if outcome is not None else "completed"
     result.dfm_status = dfm_status
+    result.summary = outcome.summary if outcome is not None else ""
     metrics = load(rt.dirs.data / "metrics", rt.session.id) or {}
     result.wall_ms = float(metrics.get("wall_ms", 0.0))
     result.tokens_in = int(metrics.get("tokens", {}).get("in", 0))

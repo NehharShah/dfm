@@ -184,6 +184,88 @@ def use_model(
     console.print(f"primary coder is now {shown}")
 
 
+@models_app.command("calibrate")
+def calibrate_model(
+    model: Annotated[
+        str,
+        typer.Argument(
+            help="Configured model name (use the exact string in your config), or a weights path."
+        ),
+    ],
+    repeat: Annotated[int, typer.Option("--repeat", help="Benchmark repeats per task (1).")] = 1,
+    tasks: Annotated[
+        str | None,
+        typer.Option("--tasks", help="Comma-separated fixture ids (default: a fixed set)."),
+    ] = None,
+    save: Annotated[
+        bool, typer.Option("--save/--no-save", help="Write the local profile (default yes).")
+    ] = True,
+) -> None:
+    """Run the short fixed benchmark and write this model's local harness profile.
+
+    A profile may only be below the shipped defaults, never above them. Nothing downloads
+    anything here: the model must already be a configured endpoint or weights on disk."""
+    import asyncio
+
+    from dfm.config import DFMConfig
+    from dfm.execution import ExecutionEnvironment
+    from dfm.models.base import ModelUnavailable
+    from dfm.models.calibrate import DEFAULT_TASKS, calibrate, write
+    from dfm.models.mlx.model import LocalModelSpec, MLXModel
+
+    config = load_config(None).config
+    slot = config.models.primary
+    env = ExecutionEnvironment.create(Path.cwd(), DFMConfig(), session_id="models-calibrate")
+    try:
+        if slot.provider == "openai_compatible" and model in {"primary", slot.model}:
+            if not slot.base_url:
+                raise ModelUnavailable(
+                    "openai_compatible has no base_url; `dfm models use ... --at <loopback url>`"
+                )
+            from dfm.models.openai_compat import OpenAICompatibleModel, lookup_catalog
+
+            entry, _matched = lookup_catalog(slot.model)
+            target = OpenAICompatibleModel(
+                "dfm-primary",
+                base_url=slot.base_url,
+                model=slot.model,
+                api_key=slot.api_key,
+                timeout_s=float(slot.timeout_s),
+                native_tools=entry.native_tools,
+                thinking=entry.thinking,
+                context=min(entry.context, slot.context),
+            )
+        else:
+            found = _find(model, _candidates())
+            if found is None:
+                console.print(
+                    f"[red]error:[/red] no local model matches {model!r}. DFM never "
+                    "downloads weights; install weights or configure a loopback endpoint."
+                )
+                raise typer.Exit(1)
+            target = MLXModel(
+                LocalModelSpec("small", found.path, found.name, context=16384),
+                env,
+                resources=ModelResourceManager(),
+            )
+        chosen = tuple(name.strip() for name in tasks.split(",")) if tasks else DEFAULT_TASKS
+        try:
+            result = asyncio.run(
+                calibrate(target, tasks=chosen, repeat=repeat)  # type: ignore[arg-type]
+            )
+        except Exception as exc:
+            console.print(f"[red]error:[/red] {exc}")
+            raise typer.Exit(1) from exc
+        result.profile.model = model if model != "primary" else str(slot.model)
+        path = write(result.profile, state_dirs()) if save else None
+        for line in result.report:
+            console.print(line)
+        if path is not None:
+            console.print(f"profile written to {path}")
+    finally:
+        env.close()
+
+
 @models_app.command("eval")
 def evaluate_model(
     model: Annotated[str, typer.Argument(help="Name or path from `dfm models`.")],
