@@ -1,0 +1,94 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "dfm-receipt-v1.schema.json",
+  "title": "DFM run receipt v1",
+  "description": "One agent run's portable evidence: what changed, what was verified (including stale markers), what was not verified, and the model context. `validate_receipt` in dfm/sessions/receipt.py is the executable twin of this document; redaction runs before a receipt exists.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "kind",
+    "schema_version",
+    "session_id",
+    "created_at",
+    "repo_hash",
+    "project_path_hash",
+    "request",
+    "git",
+    "changes",
+    "verification",
+    "not_verified",
+    "model",
+    "outcome"
+  ],
+  "properties": {
+    "kind": {"const": "dfm-receipt"},
+    "schema_version": {"const": 1},
+    "session_id": {"type": "string"},
+    "created_at": {"type": "string"},
+    "repo_hash": {"type": "string"},
+    "project_path_hash": {"type": "string"},
+    "request": {"type": "string"},
+    "git": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["base_commit", "diff_hash"],
+      "properties": {
+        "base_commit": {"type": "string"},
+        "diff_hash": {"type": "string"}
+      }
+    },
+    "changes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["path", "sha256"],
+        "properties": {
+          "path": {"type": "string"},
+          "sha256": {"type": ["string", "null"]}
+        }
+      }
+    },
+    "verification": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["claim", "command", "exit_code", "ok", "scope", "recorded_at", "fingerprint", "stale", "detail"],
+        "properties": {
+          "claim": {"type": "string"},
+          "command": {"type": "string"},
+          "exit_code": {"type": ["integer", "null"]},
+          "ok": {"type": "boolean"},
+          "scope": {"type": "string"},
+          "recorded_at": {"type": "number"},
+          "fingerprint": {"type": "string"},
+          "stale": {"type": "boolean"},
+          "detail": {"type": "string"}
+        }
+      }
+    },
+    "not_verified": {"type": "array", "items": {"type": "string"}},
+    "model": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "performance", "seed", "measured_profile"],
+      "properties": {
+        "name": {"type": "string"},
+        "performance": {"type": "string"},
+        "seed": {"type": ["integer", "null"]},
+        "measured_profile": {"type": "string"}
+      }
+    },
+    "outcome": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "summary", "steps"],
+      "properties": {
+        "status": {"type": "string"},
+        "summary": {"type": "string"},
+        "steps": {"type": "integer"}
+      }
+    }
+  }
+}

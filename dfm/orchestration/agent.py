@@ -55,6 +55,7 @@ from dfm.security.sandbox import Sandbox
 from dfm.services import ServiceError, ServiceManager
 from dfm.services import detect as detect_services
 from dfm.sessions import SessionStatus
+from dfm.sessions.receipt import write_run_receipt
 from dfm.tools.errors import ToolError
 from dfm.tools.filesystem import FsTools, SearchReplace
 from dfm.tools.generated import generated_info
@@ -1334,7 +1335,20 @@ class AgentLoop:
         """Run the task; services DFM started for it are released however it ends (done, a
         refusal, an exception, or a cancellation from Ctrl-C)."""
         try:
-            return await self._run(request)
+            outcome = await self._run(request)
+            write_run_receipt(
+                self.rt.session.path,
+                session_id=self.rt.session.id,
+                request=request,
+                outcome=outcome,
+                ledger=self.ledger,
+                repo=self.rt.repo,
+                model=self.coder.name if self.coder is not None else "",
+                performance=str(self.rt.loaded.config.models.performance),
+                seed=self.rt.loaded.config.models.seed,
+                measured_profile=self.profile.model if self.profile is not None else "",
+            )
+            return outcome
         finally:
             if self.services is not None:
                 await self.services.release_all()

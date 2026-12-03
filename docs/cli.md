@@ -33,6 +33,8 @@ Usage: dfm [OPTIONS] COMMAND [ARGS]...
 │ acp              Serve the Agent Client Protocol on stdio for Zed and other ACP editors.         │
 │ ask              Answer a question about the repository from RepoCanon + RepoKG facts (no        │
 │                  edits).                                                                         │
+│ receipt          Render a run receipt (a PR-shaped Markdown summary of one agent run).           │
+│ verify-receipt   Re-check that the working tree still matches the receipt's fingerprints.        │
 │ plan             Plan a change without editing anything (tests run in a read-only sandbox).      │
 │ implement        Make the change, run the checks, and report only what was verified.             │
 │ resume           Continue an interrupted session after checking what changed since.              │
@@ -619,6 +621,22 @@ Usage: dfm profile [OPTIONS] [session]
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
 ```
 
+## dfm receipt
+
+```text
+Usage: dfm receipt [OPTIONS] {file}
+
+ Render a run receipt (a PR-shaped Markdown summary of one agent run).
+
+╭─ Arguments ──────────────────────────────────────────────────────────────────────────────────────╮
+│ *    file      <path>  A `<session>.receipt.json` file. [required]                               │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ --json          Print the raw receipt.                                                           │
+│ --help          Show this message and exit.                                                      │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+```
+
 ## dfm repo
 
 ```text
@@ -857,5 +875,21 @@ Usage: dfm switch [OPTIONS] {branch}
 │ --create  -c              Create the branch if it is new.                                        │
 │ --repo            <path>  Repository root.                                                       │
 │ --help                    Show this message and exit.                                            │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+```
+
+## dfm verify-receipt
+
+```text
+Usage: dfm verify-receipt [OPTIONS] {file}
+
+ Re-check that the working tree still matches the receipt's fingerprints.
+
+╭─ Arguments ──────────────────────────────────────────────────────────────────────────────────────╮
+│ *    file      <path>  A `<session>.receipt.json` file. [required]                               │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ --repo        <path>  Repository root.                                                           │
+│ --help                Show this message and exit.                                                │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
 ```

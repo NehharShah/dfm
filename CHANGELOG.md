@@ -7,6 +7,15 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning:
 
 ### Added
 
+- Run receipts: every loop run writes `<session>.receipt.json` beside its trace — base
+  commit and diff hash, changed-file content fingerprints at verification time, the full
+  ledger (green, red and stale), an explicit `not_verified` list, and the model/performance/
+  seed that ran, TRACE-redacted like the trace itself. `dfm receipt --json`/default
+  Markdown render produces a PR-shaped summary; `dfm verify-receipt` re-hashes the working
+  tree and exits 1 the moment any recorded file changes (no stale green), 2 for anything
+  that is not a valid receipt. Published schema at `docs/protocol/dfm-receipt-v1.schema.json`
+  with `validate_receipt` as its executable twin (#38).
+
 - `dfm acp`: an Agent Client Protocol server for Zed and other editors — JSON-RPC over
   stdio (stdout is frames only), `initialize`/`session/new`/`session/prompt`/`session/
   cancel`, trace records replayed as `session/update` (tool lifecycles, checkpoints, turn
