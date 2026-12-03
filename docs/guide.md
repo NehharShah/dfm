@@ -262,6 +262,22 @@ DFM does not commit, push or rewrite history. Changes stay in your working tree 
 with `--worktree`) for you to review and commit. Services DFM started for the task are stopped
 when it ends, however it ends.
 
+### While a request runs
+
+The terminal shows the stage as it happens: the spinner names the current phase (reading the
+repository with how much of the token budget it selected, thinking with the step number),
+each checkpoint prints `checkpoint · <stage>` — the partial state a cancellation would leave
+and resume would pick up — and results say how broad they were (`3 passed, 0 failed ·
+targeted`). Ctrl-C stops the request without losing the edits; rerun it and resume continues
+from the checkpoint instead of repeating completed work.
+
+Type-ahead during a request is never dispatched on its own. Whatever was typed is drained
+off the terminal when the request ends and re-offered at the next prompt as visible text you
+can edit (Enter sends, nothing else does); with a plain pipe it is simply discarded. Editors
+can watch a session read-only through the connection design in
+[ADR 0017](decisions/0017-editor-connection.md): a local, owner-only view of the same trace
+events, never a second control plane.
+
 ### Flags
 
 - `--offline`: no network access of any kind.
