@@ -7,6 +7,17 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning:
 
 ### Added
 
+- Sandbox mode and approval policy, separated (`[security] sandbox_mode = read-only /
+  workspace-write / full`, `approval_policy = ask / auto / never`) plus developer-only
+  `command_rules = [{prefix, decision}]` (allow/prompt/forbid, longest prefix first). An
+  `allow` rule structurally cannot lift `LOCAL_DESTRUCTIVE / DESTRUCTIVE /
+  DESTRUCTIVE_REMOTE_WRITE / PRIVILEGED / UNKNOWN` (blanket-prefix test, T16 unchanged);
+  `auto` is the classifier deterministically reviewing safe classes, never a model; repo
+  configs cannot add rules, modes or policies (allowlist eclipse + warning). Mode changes
+  append a `security_mode` event to the trace (schema updated) and `/mode` + `/status`
+  surface both knobs in the session; precedence chain and the isolation from filesystem
+  sandboxing in ADR 0025 (#43).
+
 - Repository instructions as untrusted context: `AGENTS.md`/`CLAUDE.md` are read
   hierarchically from the repository root down to the working directory (root-level
   `.agents/skills/*/SKILL.md` alongside), entering context through `ContextItem.make` with

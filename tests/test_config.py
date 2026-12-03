@@ -62,6 +62,9 @@ SPEC_DEFAULTS = {
     "security": {
         "repo_filesystem_boundary": True,
         "allow_production_cluster_writes": False,
+        "sandbox_mode": "workspace-write",
+        "approval_policy": "ask",
+        "command_rules": [],
     },
     "git": {"prefer_worktree_for_large_tasks": True},
     "mcp": {"enabled": False, "servers": {}},
@@ -268,6 +271,9 @@ def test_repo_cannot_undo_what_the_user_tightened(
         "[integrations.lsp]\nenabled = false",  # integrations are the user's alone to turn off
         "[mcp]\nenabled = false",  # extension servers are the user's alone (never a repo's)
         "[hooks]\npre_action = ['/bin/true']",  # lifecycle hooks are the user's alone too
+        "[security]\nsandbox_mode = 'full'",  # mode, approval and rules are the user's
+        "[security]\napproval_policy = 'auto'",
+        "[security]\ncommand_rules = [{prefix = 'rm', decision = 'allow'}]",
         "[models.primary]\nprovider = 'openai_compatible'",  # never a repo's either
     ],
 )

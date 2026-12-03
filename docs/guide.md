@@ -532,6 +532,31 @@ and malformed output **fail closed** for `pre_action`. Your hook's own command g
 the same classifier, policy and sandbox as everything DFM runs — and a repository cannot
 define hooks (attempted keys are refused with a warning; developer config only).
 
+### Sandbox mode, approval policy, command rules
+
+Two knobs (`[security]`), independent of each other:
+
+```toml
+[security]
+sandbox_mode = "workspace-write"   # read-only | workspace-write | full
+approval_policy = "ask"            # ask | auto | never
+command_rules = [
+  { prefix = "git fetch", decision = "allow" },
+  { prefix = "git push",  decision = "prompt" },
+  { prefix = "eval",      decision = "forbid" },
+]
+```
+
+`read-only` refuses everything but reads; `full` adds the typed hard confirmation to every
+non-read action; `approval_policy` decides disruption (`auto` never interrupts for
+classifications the *classifier* wrote as safe — deterministic, no model involved — `never`
+turns every ask into a denial). Rules are developer config only (a repository cannot add
+any, attempt refused with a warning); `prompt` may raise an allow, `forbid` denies
+outright, and **`allow` can never carry destructive, privileged or UNKNOWN work** — the
+classifier stays the last word there, so the file is preferences *among already-safe*
+commands. In a session: `/mode` cycles the sandbox mode (every change is traced as
+`security_mode`), `/status` shows both knobs.
+
 ## Offline behaviour
 
 

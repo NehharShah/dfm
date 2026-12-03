@@ -58,7 +58,8 @@ Type what you want done, or ask a question about the repository.
   !<command>       run a shell command yourself (policy and sandbox apply; not interactive)
   /ask <question>  answer by reading the code, never edit
   /do <task>       run the agent loop even if the request reads like a question
-  /status          session, models and what changed
+  /status          session, models, modes and what changed
+  /mode            cycle the sandbox mode (read-only / workspace-write / full); traced
   /clear           forget earlier requests (files are not touched)
   /help            this list
   /exit            end the session (also exit, quit, q, or Ctrl-D)
@@ -143,6 +144,7 @@ class InteractiveSession:
             "/diff": self.show_diff,
             "/undo": self.undo,
             "/status": self.show_status,
+            "/mode": self.cycle_mode,
             "/clear": self.clear,
         }
         needs_arg: dict[str, Callable[[str], Awaitable[None]]] = {
@@ -417,6 +419,15 @@ class InteractiveSession:
         for item in result.skipped:
             self.display.detail(f"kept {item}", "yellow")
 
+    def cycle_mode(self) -> None:
+        """Cycle read-only → workspace-write → full: the mode cycle key's command form
+        (issue #43). The new mode is traced before the next action is evaluated."""
+        modes = ("read-only", "workspace-write", "full")
+        current = self.rt.policy.sandbox_mode
+        nxt = modes[(modes.index(current) + 1) % len(modes)] if current in modes else modes[1]
+        self.rt.set_security_modes(mode=nxt)
+        self.display.line(f"sandbox {nxt} · approval {self.rt.policy.approval_policy} (traced)")
+
     def show_status(self) -> None:
         rt = self.rt
         models = rt.loaded.config.models
@@ -430,6 +441,9 @@ class InteractiveSession:
                 lines.append(f"{role}: {settings.model} ({state})")
         lines.append(f"Apple FM: {'available' if rt.pool.apple is not None else 'off'}")
         lines.append(f"network: {rt.env.network.value}")
+        lines.append(
+            f"sandbox mode: {rt.policy.sandbox_mode} · approval: {rt.policy.approval_policy}"
+        )
         changed = sorted({p for t in self.turns if not t.undone for p in t.changed})
         lines.append(f"requests: {len(self.turns)}; files changed: {', '.join(changed) or 'none'}")
         for line in lines:

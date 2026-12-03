@@ -149,12 +149,31 @@ class NetworkSettings(_Section):
     other_network: Rule = "deny"
 
 
+class CommandRule(_Section):
+    """One durable, reviewable prefix decision (issue #43): `allow`, `prompt` or
+    `forbid`. The classifier still rules first — an `allow` here never lifts a destructive,
+    privileged or UNKNOWN classification (T16), so the file records *preferences* for
+    commands already classified, not permissions of its own."""
+
+    prefix: str = ""
+    decision: Literal["allow", "prompt", "forbid"] = "prompt"
+
+
 class SecuritySettings(_Section):
     # Redaction, the protected-path denylist and the Git guard are not settings: they are
     # always on (AGENTS.md runtime safety rules). Only what has an off position is here.
     repo_filesystem_boundary: bool = True
     # Writes to kube contexts/namespaces that look like production (prod, production, live)
     allow_production_cluster_writes: bool = False
+    # what the sandbox allows, separately from when a human is asked (issue #43):
+    # read-only refuses everything but reads, workspace-write is today's behavior, full
+    # asks each non-read action with the typed hard confirmation
+    sandbox_mode: Literal["read-only", "workspace-write", "full"] = "workspace-write"
+    # when a human gets asked at all: ask = today's matrix; auto = classified-safe actions
+    # never interrupt (the classifier, deterministic, is the reviewer); never = ASK denies
+    approval_policy: Literal["ask", "auto", "never"] = "ask"
+    # developer-config only (user layer); a repository cannot add rules (allowlist eclipse)
+    command_rules: list[CommandRule] = []
 
 
 class GitSettings(_Section):

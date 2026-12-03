@@ -169,6 +169,21 @@ def _alternatives(action: ProposedAction, verdict: PolicyVerdict) -> str:
 VerdictListener = Callable[[ProposedAction, PolicyVerdict], None]
 
 
+# issue #43: a command rule may never carry these to ALLOW (T16 stays true: UNKNOWN
+# especially — there is no procedure the rules file knows for it)
+RULE_CANNOT_ALLOW = frozenset(
+    {
+        ActionClass.LOCAL_DESTRUCTIVE,
+        ActionClass.DESTRUCTIVE,
+        ActionClass.DESTRUCTIVE_REMOTE_WRITE,
+        ActionClass.PRIVILEGED,
+        ActionClass.UNKNOWN,
+    }
+)
+# approval auto's eligibility set: only classifications the reviewer made as safe
+_AUTO_SAFE = frozenset({ActionClass.SAFE_READ, ActionClass.SAFE_BUILD, ActionClass.SAFE_LOCAL})
+
+
 class Policy:
     def __init__(self, config: DFMConfig, approver: Approver | None = None) -> None:
         self._config = config
@@ -180,6 +195,10 @@ class Policy:
         # authorized with the hook suppressed, and a hook can only ever flip ALLOW down)
         self.pre_action_hook: Callable[[ProposedAction], Awaitable[str | None]] | None = None
         self._hook_depth = 0
+        # issue #43: live, cycleable modes (config seeds them; the REPL's /mode changes them
+        # and the change is traced)
+        self.sandbox_mode: str = config.security.sandbox_mode
+        self.approval_policy: str = config.security.approval_policy
 
     @property
     def config(self) -> DFMConfig:
@@ -199,8 +218,36 @@ class Policy:
                 approved_by="policy",
             )
 
+        # issue #43: sandbox mode first (what the sandbox permits), then rules of record
+        if self.sandbox_mode == "read-only" and (action.action_class is not ActionClass.SAFE_READ):
+            return PolicyVerdict(
+                Decision.DENY,
+                action.action_class,
+                "sandbox mode: read-only allows reads only",
+                network=action.network,
+                approved_by="policy",
+            )
+        forbidden = self._command_rule(action)
+        if forbidden is not None and forbidden.decision == "forbid":
+            return PolicyVerdict(
+                Decision.DENY,
+                action.action_class,
+                f"command rule: forbid {forbidden.prefix!r}",
+                network=action.network,
+                approved_by="policy",
+            )
+
         decision, confirmation = _DEFAULTS[action.action_class]
         reason = f"{action.action_class} default"
+        if (
+            forbidden is not None
+            and forbidden.decision == "allow"
+            and action.action_class not in RULE_CANNOT_ALLOW
+            and decision is Decision.ASK
+        ):
+            decision = Decision.ALLOW
+            confirmation = Confirmation.NONE
+            reason = f"command rule: allow {forbidden.prefix!r}"
         if action.network is not None:
             rule = Decision(getattr(self._config.network, action.network.value))
             if _RANK[rule] > _RANK[decision]:
@@ -235,6 +282,40 @@ class Policy:
             # decides, whatever the network rules would allow on their own
             decision, confirmation = Decision.ASK, Confirmation.NORMAL
             reason = f"{reason}; proposed from untrusted output"
+        # issue #43 precedence (ADR 0025): approval policy sets the general posture, a
+        # specific command rule speaks over it for raises, `never` converts every ask that
+        # survived those two, and the sandbox mode closes the sequence (full demands the
+        # typed phrase for anything non-read that was not already denied)
+        approval = self.approval_policy
+        if (
+            decision is Decision.ASK
+            and approval == "auto"
+            and action.action_class in _AUTO_SAFE
+            and not action.proposed_by.startswith("untrusted")
+        ):
+            # deterministic: the classifier's SAFE_* write-up is the reviewer here —
+            # no model is consulted, only its classification
+            decision = Decision.ALLOW
+            confirmation = Confirmation.NONE
+            reason = f"approval policy: auto (classifier said {action.action_class.value})"
+        rule = self._command_rule(action)
+        if rule is not None and rule.decision == "prompt" and decision is Decision.ALLOW:
+            decision = Decision.ASK
+            confirmation = Confirmation.NORMAL
+            reason = f"command rule: prompt {rule.prefix!r}"
+        if decision is Decision.ASK and approval == "never":
+            decision = Decision.DENY
+            confirmation = Confirmation.NONE
+            reason = "approval policy: never"
+        if (
+            self.sandbox_mode == "full"
+            and decision is not Decision.DENY
+            and action.action_class is not ActionClass.SAFE_READ
+            and confirmation is not Confirmation.HARD
+        ):
+            decision = Decision.ASK
+            confirmation = Confirmation.HARD
+            reason = "sandbox mode: full (typed confirmation for every non-read action)"
         if decision is Decision.DENY:
             confirmation = Confirmation.NONE
         if (
@@ -257,6 +338,20 @@ class Policy:
             network=action.network,
             approved_by="policy" if decision is not Decision.ASK else None,
         )
+
+    def _command_rule(self, action: ProposedAction):  # type: ignore[no-untyped-def]
+        """The developer's prefix rules for this command, longest match wins. Matched on
+        the whole redacted command line (or, for non-shell actions, the summary)."""
+        needle = action.command or action.summary
+        best = None
+        for rule in self._config.security.command_rules:
+            if (
+                rule.prefix
+                and needle.startswith(rule.prefix)
+                and (best is None or len(rule.prefix) > len(best.prefix))
+            ):
+                best = rule
+        return best
 
     def _cluster_write(
         self, action: ProposedAction, decision: Decision, reason: str
