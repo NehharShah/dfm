@@ -29,6 +29,7 @@ from dfm.cli.logs_cmd import inspect_log
 from dfm.cli.memory_cmd import memory_app
 from dfm.cli.models_cmd import models_app
 from dfm.cli.processes_cmd import processes_app
+from dfm.cli.queue_cmd import queue_app
 from dfm.cli.receipt_cmd import receipt, verify_receipt
 from dfm.cli.repo_cmd import repo_app
 from dfm.cli.review_cmd import review, security_review
@@ -50,6 +51,7 @@ app.add_typer(config_app, name="config")
 app.add_typer(processes_app, name="processes")
 app.add_typer(sessions_app, name="sessions")
 app.add_typer(repo_app, name="repo")
+app.add_typer(queue_app, name="queue")
 app.add_typer(models_app, name="models")
 app.add_typer(memory_app, name="memory")
 app.command("doctor")(doctor)

@@ -7,6 +7,16 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning:
 
 ### Added
 
+- Best-of-N attempts and an unattended queue: `dfm implement --attempts N` runs N isolated,
+  policy-gated worktrees (concurrency from the performance preset: quiet/balanced/maximum
+  = 1/2/3, one shared coder) and picks the winner by the issue's order — verified ledger
+  first, then smallest patch, then fewest denials — handily written as one total order.
+  `dfm queue add/run/list` drains requests in order with atomic on-disk transitions (a
+  crash leaves `interrupted`, `pending` reports what never ran), optional `--require-ac`,
+  and every attempt or item ends as a patch plus its receipt — nothing is ever committed,
+  pushed or applied without approval (ADR 0023, tests prove the tree and HEAD bitwise
+  untouched with an applyable patch in hand) (#39).
+
 - Run receipts: every loop run writes `<session>.receipt.json` beside its trace — base
   commit and diff hash, changed-file content fingerprints at verification time, the full
   ledger (green, red and stale), an explicit `not_verified` list, and the model/performance/
