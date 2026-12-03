@@ -17,6 +17,7 @@ from rich.console import Console
 from dfm.config import ConfigError, ConfigOverrides, discover_repo_root
 from dfm.integrations.github import GitHubError
 from dfm.orchestration.runtime import Runtime
+from dfm.policy import Approver
 from dfm.sessions import SessionStatus
 from dfm.tools.errors import ToolError
 
@@ -33,12 +34,20 @@ def overrides_from(ctx: typer.Context) -> ConfigOverrides | None:
     return obj if isinstance(obj, ConfigOverrides) else None
 
 
-def make_runtime(ctx: typer.Context, repo: Path | None, request: str, mode: str) -> Runtime:
+def make_runtime(
+    ctx: typer.Context,
+    repo: Path | None,
+    request: str,
+    mode: str,
+    approver: Approver | None = None,
+) -> Runtime:
     """A Runtime for the repository at `repo` (or the one around cwd); an invalid user config is
     exit code 2 with the reason, never a traceback."""
     root = discover_repo_root(repo or Path.cwd())
     try:
-        return Runtime.create(root, request=request, mode=mode, overrides=overrides_from(ctx))
+        return Runtime.create(
+            root, request=request, mode=mode, overrides=overrides_from(ctx), approver=approver
+        )
     except ConfigError as exc:
         console.print(f"[red]error:[/red] {exc}")
         raise typer.Exit(2) from exc

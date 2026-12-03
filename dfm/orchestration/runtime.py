@@ -288,6 +288,28 @@ class Runtime:
             except Exception:  # a display bug must never stop the work it displays
                 _log.exception("event listener failed on %s", event_type)
 
+    async def notify(self, event: str, detail: str = "") -> None:
+        """Run the configured `[notify] command` with the event name appended: a fixed argv
+        the developer wrote (authority: their own configuration), bounded, no shell, never
+        able to alter what comes next (ADR 0020)."""
+        argv = [*self.loaded.config.notify.command, event]
+        if not argv[0]:
+            return
+        try:
+            result = await self.pm.run(argv, self.env, timeout=15)
+        except Exception as exc:
+            _log.warning("notify hook failed: %s", exc)
+            return
+        if result.exit_code != 0:
+            _log.warning(
+                "notify hook %s exited %s: %s",
+                event,
+                result.exit_code,
+                (result.stderr or result.stdout)[:200],
+            )
+        if detail:
+            _log.info("notify hook %s detail: %s", event, detail[:200])
+
     async def close(self, status: SessionStatus, summary: str = "") -> None:
         await self.mcp.close()  # extension servers are ours for the session: stop them first
         await self.lsp.close()  # the language server outlives nothing: stop it either

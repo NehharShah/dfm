@@ -12,12 +12,17 @@ Usage: dfm [OPTIONS] COMMAND [ARGS]...
  Developer Foundation Model: local, privacy-first engineering agent.
 
 ╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
-│ --version                    Show the version and exit.                                          │
-│ --offline                    No network at all, for any purpose.                                 │
-│ --local-models               No remote model inference; engineering networking follows policy    │
-│                              (default).                                                          │
-│ --model               <str>  Primary model for this run (config.models.primary.model).           │
-│ --help                       Show this message and exit.                                         │
+│ --version                      Show the version and exit.                                        │
+│ --offline                      No network at all, for any purpose.                               │
+│ --local-models                 No remote model inference; engineering networking follows policy  │
+│                                (default).                                                        │
+│ --model                 <str>  Primary model for this run (config.models.primary.model).         │
+│ --prompt        -p      <str>  Run this one request non-interactively (headless one-shot).       │
+│ --json                         With -p: stream schema-versioned JSON trace lines to stdout       │
+│                                instead of a report.                                              │
+│ --bare                         Ignore the user config file (reproducible/CI runs): defaults plus │
+│                                flags only.                                                       │
+│ --help                         Show this message and exit.                                       │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
 ╭─ Commands ───────────────────────────────────────────────────────────────────────────────────────╮
 │ doctor           Check this machine: models, integrations, tools, policy. Read-only and offline. │

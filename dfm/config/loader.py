@@ -52,6 +52,9 @@ class ConfigError(ValueError):
 class ConfigOverrides:
     offline: bool = False
     local_models: bool = False
+    # reproducible/CI runs: the user's config file and discovered (non-repository-essential)
+    # integrations are skipped; defaults + explicit flags only (ADR 0020)
+    bare: bool = False
     # Dotted keys set last, like CLI flags (DFM's own callers only, e.g. benchmark ablations).
     settings: Mapping[str, Any] = field(default_factory=lambda: {})
 
@@ -79,7 +82,7 @@ def load_config(
     sources: dict[str, Source] = dict.fromkeys(flatten(data), "default")
 
     user_path = user_config_path(env)
-    user_raw = _read_user(user_path)
+    user_raw = {} if overrides.bare else _read_user(user_path)
     user_raw = _drop_unknown(user_raw, DFMConfig, "", str(user_path), warnings)
     for key, value in flatten(user_raw).items():
         _set(data, key, value)

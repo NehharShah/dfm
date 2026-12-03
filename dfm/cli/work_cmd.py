@@ -7,6 +7,7 @@ from typing import Annotated
 import typer
 
 from dfm.cli.common import JsonOption, RepoOption, closing, console, make_runtime
+from dfm.cli.headless import EXIT_ERROR, exit_code_for
 from dfm.orchestration.agent import outcome_payload
 from dfm.orchestration.implement import ImplementOptions
 from dfm.orchestration.implement import implement as run_implement
@@ -79,7 +80,7 @@ def implement(
         except ToolError as exc:
             await rt.close("failed", str(exc))
             console.print(f"[red]error:[/red] {exc}")
-            return 2
+            return EXIT_ERROR
         except BaseException:
             await rt.close("failed")
             raise
@@ -93,7 +94,18 @@ def implement(
         else:
             console.print(outcome.report(), markup=False)
             console.print(f"\n[dim]session {rt.session.id}[/dim]")
-        return 0 if outcome.status == "completed" else 1
+        denials = sum(
+            1
+            for e in rt.store.load(rt.session.id).events
+            if e.get("type") == "policy_decision" and e.get("decision") == "deny"
+        )
+        # the same stable table as `dfm -p`: scripts branch on it either way (see headless)
+        return exit_code_for(
+            outcome.status,
+            changed=outcome.changed,
+            denials=denials,
+            failed=outcome.status == "failed",
+        )
 
     raise typer.Exit(asyncio.run(go()))
 

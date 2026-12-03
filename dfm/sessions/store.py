@@ -9,13 +9,14 @@ This is the format Reflex ingests (ADR 0006; additions are backwards compatible 
 schema_version 1).
 """
 
+import contextlib
 import hashlib
 import json
 import os
 import secrets
 import subprocess
 import time
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
@@ -132,6 +133,9 @@ def ensure_repo_state_dir(repo: Path) -> Path:
 class SessionStore:
     def __init__(self, sessions_dir: Path) -> None:
         self.dir = sessions_dir
+        # one optional consumer of every record as it is written (the headless JSONL stream);
+        # invoked after the durable write, and a broken consumer cannot lose the record
+        self.on_append: Callable[[dict[str, Any]], None] | None = None
 
     def _path(self, session_id: str) -> Path:
         if not session_id.replace("-", "").replace("T", "").isalnum():
@@ -189,6 +193,9 @@ class SessionStore:
             **redact_deep(_strip_bodies(payload), Profile.TRACE),
         }
         self._write(session.path, event, durable=durable or event_type == "task_completed")
+        if self.on_append is not None:
+            with contextlib.suppress(Exception):  # a broken consumer never stops the session
+                self.on_append(event)
         if event_type == "task_completed":
             self._index_update(
                 session.repo, session.id, {"status": payload.get("status", "completed")}

@@ -391,6 +391,25 @@ Servers that crash, time out or send malformed replies become ordinary observati
 two transport failures the server is retired for the session with its reason. There is no
 URL form: DFM connects over stdio only, on this machine, to programs you configured.
 
+### Headless (`dfm -p`)
+
+For scripts, CI and agent hosts:
+
+```bash
+dfm -p "fix the failing test" --json > events.jsonl   # machine output
+dfm --bare -p "run the checks" --model my-9b          # reproducible: no user config
+```
+
+`--json` streams the session's own trace records as JSON lines (validated by
+[the schema](protocol/dfm-session-v1.schema.json), already redacted — the trace file's
+bytes). Branch on the exit code: `0` verified, `1` partial, `3` unverified, `4` blocked or
+anything policy denied (even if the run finished), `5` cancelled, `6` error — the same table
+`dfm implement` uses. With `[notify] command = ["your", "hook"]` configured, your binary is
+called as `… hook approval` when an action would have asked a human (and is denied right
+after — nothing waits) and `… hook done exit=N` at the end; it is your own fixed command,
+run directly, never shell-interpreted by DFM. On a real terminal a bell and window title
+mark completion; pipes see neither.
+
 ## Offline behaviour
 
 

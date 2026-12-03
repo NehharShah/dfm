@@ -107,14 +107,43 @@ def root(
         str | None,
         typer.Option("--model", help="Primary model for this run (config.models.primary.model)."),
     ] = None,
+    prompt: Annotated[
+        str | None,
+        typer.Option(
+            "-p", "--prompt", help="Run this one request non-interactively (headless one-shot)."
+        ),
+    ] = None,
+    json_out: Annotated[
+        bool,
+        typer.Option(
+            "--json",
+            help="With -p: stream schema-versioned JSON trace lines to stdout instead of a report.",
+        ),
+    ] = False,
+    bare: Annotated[
+        bool,
+        typer.Option(
+            "--bare",
+            help="Ignore the user config file (reproducible/CI runs): defaults plus flags only.",
+        ),
+    ] = False,
 ) -> None:
     """Run `dfm` in a repository to start an interactive session."""
     ctx.obj = ConfigOverrides(
         offline=offline,
         local_models=local_models,
         settings={"models.primary.model": model} if model else {},
+        bare=bare,
     )
+    if prompt is not None:
+        from dfm.cli.headless import run_prompt
+
+        run_prompt(ctx, prompt, as_json=json_out)  # raises typer.Exit with the stable code
+        return
     if ctx.invoked_subcommand is not None:
+        if json_out:
+            console.print("--json only pairs with -p (the headless one-shot).", style="red")
+            raise typer.Exit(2)
         return
     if not (sys.stdin.isatty() and sys.stdout.isatty()):
         console.print("dfm: the interactive session needs a terminal. The commands:\n")

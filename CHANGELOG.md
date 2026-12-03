@@ -7,6 +7,14 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning:
 
 ### Added
 
+- Headless one-shot: `dfm -p "<request>" [--json] [--bare]` streams the session trace as
+  versioned JSON lines (the file's own redacted records, header first), branches on a stable
+  exit table shared with `dfm implement` (0 verified / 1 partial / 3 unverified / 4 blocked
+  or denied / 5 cancelled / 6 error), and a `[notify]` hook script is called on `approval`
+  and `done exit=N` as a fixed argv — a denial, an interruption and a failure all surface in
+  events *and* in the code. `--bare` skips the user config for reproducible runs. Bell and
+  title mark completion on terminals only. Records: ADR 0020 (#34).
+
 - `dfm models calibrate <model>` and per-model harness profiles (#33): a fixed three-task
   benchmark measures pass rate, steps, tokens, wall time and loop proneness on stated
   hardware, and writes a local profile the loop reads — tool format (native vs JSON),

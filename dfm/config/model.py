@@ -76,6 +76,14 @@ class MCPServer(_Section):
     timeout_s: int = Field(default=30, ge=1, le=600)
 
 
+class NotifySettings(_Section):
+    """`[notify] command`: a fixed local argv run on important headless events. The event name
+    comes as the last argument (`approval` / `done`); DFM's own fixed call, no shell, bounded
+    timeout — configured by you, outside the model's hands (ADR 0020)."""
+
+    command: list[str] = []
+
+
 class MCPSettings(_Section):
     """Model Context Protocol servers: off until the developer opts in, stdio only."""
 
@@ -167,3 +175,4 @@ class DFMConfig(_Section):
     limits: LimitsSettings = Field(default_factory=LimitsSettings)
     verification: VerificationSettings = Field(default_factory=VerificationSettings)
     mcp: MCPSettings = Field(default_factory=MCPSettings)
+    notify: NotifySettings = Field(default_factory=NotifySettings)
