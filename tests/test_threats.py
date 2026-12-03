@@ -1,4 +1,4 @@
-"""Threat-model regression suite: every threat T1-T19 in docs/threat-model.md.
+"""Threat-model regression suite: every threat T1-T20 in docs/threat-model.md.
 
 The planted content is placeholder text and fake secret values. The assertions are about
 DFM's controls: what each model request contained, which actions were refused, what the
@@ -505,3 +505,31 @@ async def test_t19_an_editor_cannot_authorize_itself(
         assert result["stopReason"] == "refusal"
         traces = "\n".join(_json.dumps(frame) for frame in pipe.frames)
         assert "EVIL-HISTORY" not in traces
+
+
+async def test_t20_hook_output_enters_neither_turns_nor_authority_yet_with_hooks(
+    home: Path, calc_repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Lifecycle hooks (ADR 0024): deny-only by construction, output strictly read, repo
+    configuration refused — evidence lives with the hooks suite; this is its threat entry."""
+    # run the two runnable triangles right here through their own fixtures substituted
+
+    from tests.test_hooks import (  # noqa: F401 - the full acceptance trio sits there
+        test_a_pre_action_cannot_unblock_what_policy_denied,
+        test_hook_output_is_untrusted_and_malformed_fails_closed,
+        test_repo_defined_hooks_are_refused_with_a_warning,
+    )
+
+    tmp = home
+    await test_a_pre_action_cannot_unblock_what_policy_denied(
+        tmp,
+        {"HOME": str(home)},
+        calc_repo,
+        monkeypatch,
+    )
+    await test_hook_output_is_untrusted_and_malformed_fails_closed(
+        tmp,
+        {"HOME": str(home)},
+        calc_repo,
+        monkeypatch,
+    )

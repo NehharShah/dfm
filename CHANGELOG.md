@@ -7,6 +7,15 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning:
 
 ### Added
 
+- Deny-only lifecycle hooks: `[hooks]` `pre_action` / `post_action` / `pre_done` /
+  `session_start` / `session_end` run as developer-configured fixed argv with redacted JSON
+  on stdin and accept only `deny` / `note` / `checks` back — prose-shaped output is inert
+  and malformed output fails **closed** for blocking stages. `pre_action` fires inside
+  `policy.authorize` after `ALLOW` and can only downgrade (policy-refused actions never
+  reach a hook; recursion-guarded); hook commands themselves pass the classifier, policy
+  and sandbox through `CommandRunner` with a new stdin passthrough. A repository cannot
+  define hooks (allowlist eclipse + warning), threat T20, ADR 0024 (#41).
+
 - Record/replay and failure mining: `dfm implement --record` writes a TRACE-redacted tape
   beside the trace (each model call's request fingerprint, response and expressed actions);
   `dfm replay <tape>` re-asks the current harness those exact questions in a worktree at

@@ -66,6 +66,14 @@ SPEC_DEFAULTS = {
     "git": {"prefer_worktree_for_large_tasks": True},
     "mcp": {"enabled": False, "servers": {}},
     "notify": {"command": []},
+    "hooks": {
+        "pre_action": [],
+        "post_action": [],
+        "pre_done": [],
+        "session_start": [],
+        "session_end": [],
+        "timeout_s": 15.0,
+    },
     "limits": {
         "read_text_bytes": 262144,
         "read_range_lines": 2000,
@@ -259,6 +267,7 @@ def test_repo_cannot_undo_what_the_user_tightened(
         "[verification]\ninner_scope = 'full'",  # the check strategy is the user's alone
         "[integrations.lsp]\nenabled = false",  # integrations are the user's alone to turn off
         "[mcp]\nenabled = false",  # extension servers are the user's alone (never a repo's)
+        "[hooks]\npre_action = ['/bin/true']",  # lifecycle hooks are the user's alone too
         "[models.primary]\nprovider = 'openai_compatible'",  # never a repo's either
     ],
 )

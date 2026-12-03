@@ -511,6 +511,27 @@ edit one of the receipt's files afterwards and it fails, naming the file. The pu
 contract lives at [`protocol/dfm-receipt-v1.schema.json`](protocol/dfm-receipt-v1.schema.json);
 exit codes: 0 match, 1 mismatch, 2 not a receipt.
 
+### Your own checks at the lifecycle points
+
+```toml
+[hooks]
+pre_action = ["/bin/sh", "-c", "/usr/local/bin/check-path"]   # before an action runs
+post_action = ["/bin/sh", "-c", "/usr/local/bin/format-on-edit"]
+pre_done = ["/bin/sh", "-c", "/usr/local/bin/final-gate"]
+session_start = ["/bin/sh", "-c", "/usr/local/bin/warmup"]
+session_end = ["/bin/sh", "-c", "/usr/local/bin/notify-done"]
+timeout_s = 15.0
+```
+
+Each hook gets **redacted JSON on stdin** and answers with
+`{"deny": "..."}`, `{"note": "..."}` or `{"checks": [["argv", ...], ...]}` (checks run
+immediately, fail-closed under `pre_action`). Hooks can only **deny or observe**: a hook may
+bring down an action policy already allowed (it never sees what policy refused — there is
+nothing to un-block), and nothing a hook prints can become a user turn. Timeouts, crashes
+and malformed output **fail closed** for `pre_action`. Your hook's own command goes through
+the same classifier, policy and sandbox as everything DFM runs — and a repository cannot
+define hooks (attempted keys are refused with a warning; developer config only).
+
 ## Offline behaviour
 
 
