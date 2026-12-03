@@ -54,7 +54,8 @@ run, and `/undo` the last request if you don't want it. Single commands such as
 ## How it works
 
 - The model proposes one action at a time (read, search, patch, run, test). DFM executes it,
-  reruns the tests after every edit, and reports only what a command verified.
+  rechecks what the edit could have broken — the failing test while one is red, a type check
+  otherwise — and reports only what a command verified after the full verification at the end.
 - Every command is classified with shell semantics and checked against policy before it runs;
   anything the classifier cannot vouch for (`python -c`, an unfamiliar tool, a `PATH=` prefix,
   shell quoting it cannot see through) asks you first. Repository code runs in a per-command

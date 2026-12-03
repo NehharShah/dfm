@@ -53,6 +53,11 @@ SPEC_DEFAULTS = {
         "task_output_tokens": 50000,
         "task_minutes": 15,
     },
+    "verification": {
+        "inner_scope": "targeted",
+        "inner_time_s": 120,
+        "full_run_budget": 8,
+    },
 }
 
 
@@ -232,6 +237,7 @@ def test_repo_cannot_undo_what_the_user_tightened(
         "[models.primary]\ncontext = 4096",
         "[network]\ngopher = 'deny'",  # unknown keys are reported as such
         "[limits]\ntask_minutes = 100000",  # above the model's ceiling: invalid, not a tighten
+        "[verification]\ninner_scope = 'full'",  # the check strategy is the user's alone
     ],
 )
 def test_repo_cannot_set_anything_else(env: dict[str, str], repo: Path, toml: str) -> None:

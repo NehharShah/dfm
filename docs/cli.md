@@ -88,7 +88,8 @@ Usage: dfm benchmark [OPTIONS]
 
 ╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
 │ --tasks                <str>    Comma-separated task ids (default: all).                         │
-│ --ablation             <str>    Repeatable: coder, +canon, +kg, +reflex, +apple, full.           │
+│ --ablation             <str>    Repeatable: coder, +canon, +kg, +reflex, +apple, full,           │
+│                                 +per-edit-tests.                                                 │
 │ --repeat               <int>    Runs per task and ablation. [default: 1]                         │
 │ --max-steps            <int>    Coder steps per run. [default: 20]                               │
 │ --reference                     Replay reference solutions (checks the harness, no model).       │

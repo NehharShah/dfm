@@ -101,6 +101,20 @@ class LimitsSettings(_Section):
     task_minutes: int = Field(default=15, ge=1, le=24 * 60)
 
 
+class VerificationSettings(_Section):
+    """What runs between edits while a task is in progress (the final verification always runs
+    the full suite, type check and lint before anything is reported as done)."""
+
+    # "targeted": rerun the failing test, else a type check, instead of the whole suite after
+    # every edit. "full": the suite after every edit (the original strategy; compare in benches).
+    inner_scope: Literal["targeted", "full"] = "targeted"
+    # seconds a targeted inner check may run before it is stopped (a whole suite gets 600)
+    inner_time_s: int = Field(default=120, ge=5, le=3600)
+    # whole-suite runs after edits one task may trigger (baseline and final verification are
+    # outside this budget and always run)
+    full_run_budget: int = Field(default=8, ge=1, le=100)
+
+
 class DFMConfig(_Section):
     integrations: IntegrationsSettings = Field(default_factory=IntegrationsSettings)
     models: ModelsSettings = Field(default_factory=ModelsSettings)
@@ -108,3 +122,4 @@ class DFMConfig(_Section):
     security: SecuritySettings = Field(default_factory=SecuritySettings)
     git: GitSettings = Field(default_factory=GitSettings)
     limits: LimitsSettings = Field(default_factory=LimitsSettings)
+    verification: VerificationSettings = Field(default_factory=VerificationSettings)

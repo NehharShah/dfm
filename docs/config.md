@@ -46,7 +46,10 @@ Network rules are `allow`, `ask` or `deny`; `ask` with no interactive terminal m
 | `limits.read_range_lines` | int | `2000` |  |
 | `limits.task_output_tokens` | int | `50000` | output tokens one task may generate in all, across steps and retries (bounds its energy) |
 | `limits.task_minutes` | int | `15` | minutes one task may run before DFM stops it and reports (checked between steps) |
+| `verification.inner_scope` | one of `targeted`, `full` | `"targeted"` | "targeted": rerun the failing test, else a type check, instead of the whole suite after every edit. "full": the suite after every edit (the original strategy; compare in benches). |
+| `verification.inner_time_s` | int | `120` | seconds a targeted inner check may run before it is stopped (a whole suite gets 600) |
+| `verification.full_run_budget` | int | `8` | whole-suite runs after edits one task may trigger (baseline and final verification are outside this budget and always run) |
 
-Sections: `[integrations]`, `[models]`, `[network]`, `[security]`, `[git]`, `[limits]`.
+Sections: `[integrations]`, `[models]`, `[network]`, `[security]`, `[git]`, `[limits]`, `[verification]`.
 
 Source of truth: `dfm/config/model.py` (dfm.config.model).
