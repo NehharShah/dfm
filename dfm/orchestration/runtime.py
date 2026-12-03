@@ -19,6 +19,7 @@ from typing import Any
 
 from dfm.config import ConfigOverrides, DFMConfig, LoadedConfig, StateDirs, load_config, state_dirs
 from dfm.execution import ExecutionEnvironment
+from dfm.integrations.mcp import MCPRegistry
 from dfm.integrations.reflex import ReflexProvider
 from dfm.integrations.repocanon import RepoCanonProvider
 from dfm.integrations.repokg import RepoKGProvider
@@ -106,6 +107,7 @@ class Runtime:
     canon: RepoCanonProvider
     graph: RepoKGProvider
     reflex: ReflexProvider
+    mcp: MCPRegistry
     lsp: LspProvider
     metrics: MetricsSink | None = None
     # how this runtime was made: a nested one (worktree) must be made the same way, or
@@ -214,6 +216,7 @@ class Runtime:
             use_skills=integrations.reflex.use_skills,
         )
         lsp = LspProvider(env, enabled=integrations.lsp.enabled)
+        mcp = MCPRegistry(env, config.mcp)
         rt = cls(
             repo,
             loaded,
@@ -228,6 +231,7 @@ class Runtime:
             canon,
             graph,
             reflex,
+            mcp,
             lsp,
             start_metrics(session.id),
             overrides,
@@ -261,7 +265,8 @@ class Runtime:
                 _log.exception("event listener failed on %s", event_type)
 
     async def close(self, status: SessionStatus, summary: str = "") -> None:
-        await self.lsp.close()  # the language server outlives nothing: stop it first
+        await self.mcp.close()  # extension servers are ours for the session: stop them first
+        await self.lsp.close()  # the language server outlives nothing: stop it either
         for model in (self.pool.primary, self.pool.small):
             if isinstance(model, MLXModel):
                 await model.unload()

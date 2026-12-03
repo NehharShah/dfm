@@ -55,6 +55,7 @@ EVENT_FIELDS: dict[str, dict[str, type | tuple[type, ...]]] = {
     "correction": {"text": str},
     "recovery": {"failed": str, "fallback": str, "reason": str},
     "verification": {"check": str, "ok": bool},
+    "tool_call": {"server": str, "tool": str, "ok": bool},
     "task_completed": {"status": str},
     "policy_decision": {"decision": str, "action_class": str},
     "plan": {"plan": dict},

@@ -7,6 +7,15 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning:
 
 ### Added
 
+- MCP servers (stdio only, opt-in): `[mcp]` configuration adds local tool servers whose tools
+  reach the model as one `call_tool` action, each call through the same policy → sandbox →
+  redaction → audit chain as built-ins (read-only hints classify as reads, others as
+  worktree writes; the server runs with no network approval). Names and object schemas are
+  validated before anything is offered; crashes, timeouts and malformed replies end as
+  bounded observations, with two transport failures retiring the server for the session.
+  Repositories cannot add, enable or change servers — there is no URL form to configure at
+  all. Decision record: docs/decisions/0016 (#27).
+
 - `dfm switch` and `dfm commit`: the developer-requested half of Git change management (#26).
   A clean tree switches after policy approval; a dirty tree is refused with its non-destructive
   ways forward (commit here, keep working through a worktree, finish the merge first) and

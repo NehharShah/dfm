@@ -443,6 +443,31 @@
           "type": "object",
           "properties": {
             "type": {
+              "const": "tool_call"
+            },
+            "server": {
+              "type": "string"
+            },
+            "tool": {
+              "type": "string"
+            },
+            "ok": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "type",
+            "seq",
+            "at",
+            "server",
+            "tool",
+            "ok"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
               "const": "task_completed"
             },
             "status": {
@@ -549,6 +574,7 @@
                   "correction",
                   "recovery",
                   "verification",
+                  "tool_call",
                   "task_completed",
                   "policy_decision",
                   "plan",
