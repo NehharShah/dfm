@@ -550,6 +550,27 @@
           ]
         },
         {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "security_mode"
+            },
+            "mode": {
+              "type": "string"
+            },
+            "approval": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "seq",
+            "at",
+            "mode",
+            "approval"
+          ]
+        },
+        {
           "properties": {
             "type": {
               "not": {
@@ -579,7 +600,8 @@
                   "policy_decision",
                   "plan",
                   "checkpoint",
-                  "note"
+                  "note",
+                  "security_mode"
                 ]
               }
             }

@@ -50,6 +50,9 @@ Network rules are `allow`, `ask` or `deny`; `ask` with no interactive terminal m
 | `network.other_network` | one of `allow`, `ask`, `deny` | `"deny"` |  |
 | `security.repo_filesystem_boundary` | bool | `True` | Redaction, the protected-path denylist and the Git guard are not settings: they are always on (AGENTS.md runtime safety rules). Only what has an off position is here. |
 | `security.allow_production_cluster_writes` | bool | `False` | Writes to kube contexts/namespaces that look like production (prod, production, live) |
+| `security.sandbox_mode` | one of `read-only`, `workspace-write`, `full` | `"workspace-write"` | what the sandbox allows, separately from when a human is asked (issue #43): read-only refuses everything but reads, workspace-write is today's behavior, full asks each non-read action with the typed hard confirmation |
+| `security.approval_policy` | one of `ask`, `auto`, `never` | `"ask"` | when a human gets asked at all: ask = today's matrix; auto = classified-safe actions never interrupt (the classifier, deterministic, is the reviewer); never = ASK denies |
+| `security.command_rules` | list | `[]` | developer-config only (user layer); a repository cannot add rules (allowlist eclipse) |
 | `git.prefer_worktree_for_large_tasks` | bool | `True` |  |
 | `limits.read_text_bytes` | int | `262144` | files above this are not read into model context (a stub instead) |
 | `limits.read_range_lines` | int | `2000` |  |

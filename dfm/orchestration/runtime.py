@@ -345,6 +345,17 @@ class Runtime:
         if detail:
             _log.info("notify hook %s detail: %s", event, detail[:200])
 
+    def set_security_modes(self, *, mode: str | None = None, approval: str | None = None) -> None:
+        """Cycle/set the sandbox mode or approval policy; the change is recorded in the
+        trace (`security_mode`) — every mode switch a person made is evidence, not state
+        that drifts silently (issue #43)."""
+        policy = self.policy
+        if mode is not None:
+            policy.sandbox_mode = mode
+        if approval is not None:
+            policy.approval_policy = approval
+        self.event("security_mode", mode=policy.sandbox_mode, approval=policy.approval_policy)
+
     async def hook(self, stage: str, payload: dict[str, Any]) -> HookVerdict:
         """Run a configured lifecycle hook (issue #41): empty config is a silent no-op;
         every stage that is not `pre_action` fails open (its verdict is notes/checks, never

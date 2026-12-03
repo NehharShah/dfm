@@ -61,6 +61,7 @@ EVENT_FIELDS: dict[str, dict[str, type | tuple[type, ...]]] = {
     "plan": {"plan": dict},
     "checkpoint": {"stage": str},
     "note": {},
+    "security_mode": {"mode": str, "approval": str},  # sandbox mode / approval changes
 }
 STATUSES = {"completed", "failed", "aborted", "interrupted", "running"}
 FORBIDDEN_KEYS = {"content", "file_content", "body", "before", "after"}  # file bodies never stored
