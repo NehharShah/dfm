@@ -216,7 +216,11 @@ The reference run proves the fixtures; a live run measures DFM. Run it locally o
 ### `dfm implement`
 
 1. **Analyze.** RepoCanon, RepoKG and Reflex facts, the test command, a baseline test run, and
-   any local services the tests need.
+   any local services the tests need. When a language server for the repository's language
+   is installed (pyright, gopls, rust-analyzer, typescript-language-server, sourcekit-lsp),
+   its diagnostics for the files the step touches and its symbols for what the request names
+   ride along as context, provenance-tagged and dropped the moment their file changes;
+   with no server (or `[integrations]` `lsp` `enabled = false`) nothing about the run differs.
 2. **Act.** The coder proposes one action at a time. DFM executes it through policy and the
    sandbox and returns the result.
 3. **Repair.** After an edit DFM checks only what the edit could have broken — the failing test

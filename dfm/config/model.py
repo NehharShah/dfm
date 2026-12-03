@@ -27,10 +27,17 @@ class ReflexSettings(_Section):
     use_handbook: bool = True
 
 
+class LspSettings(_Section):
+    # Diagnostics and symbols from the repository's language server, when it is installed.
+    # No server (or one that fails) changes nothing but the context source list.
+    enabled: bool = True
+
+
 class IntegrationsSettings(_Section):
     repocanon: RepoCanonSettings = Field(default_factory=RepoCanonSettings)
     repokg: RepoKGSettings = Field(default_factory=RepoKGSettings)
     reflex: ReflexSettings = Field(default_factory=ReflexSettings)
+    lsp: LspSettings = Field(default_factory=LspSettings)
 
 
 class AppleModelSettings(_Section):

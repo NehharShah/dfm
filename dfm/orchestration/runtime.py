@@ -22,6 +22,7 @@ from dfm.execution import ExecutionEnvironment
 from dfm.integrations.reflex import ReflexProvider
 from dfm.integrations.repocanon import RepoCanonProvider
 from dfm.integrations.repokg import RepoKGProvider
+from dfm.lsp.provider import LspProvider
 from dfm.models.apple import AppleFMModel
 from dfm.models.base import Model
 from dfm.models.mlx.discovery import describe_dir
@@ -100,6 +101,7 @@ class Runtime:
     canon: RepoCanonProvider
     graph: RepoKGProvider
     reflex: ReflexProvider
+    lsp: LspProvider
     metrics: MetricsSink | None = None
     # how this runtime was made: a nested one (worktree) must be made the same way, or
     # `--offline` and the developer's approver would be lost inside it
@@ -206,6 +208,7 @@ class Runtime:
             enabled=integrations.reflex.enabled and integrations.reflex.use_handbook,
             use_skills=integrations.reflex.use_skills,
         )
+        lsp = LspProvider(env, enabled=integrations.lsp.enabled)
         rt = cls(
             repo,
             loaded,
@@ -220,6 +223,7 @@ class Runtime:
             canon,
             graph,
             reflex,
+            lsp,
             start_metrics(session.id),
             overrides,
             approver,
@@ -252,6 +256,7 @@ class Runtime:
                 _log.exception("event listener failed on %s", event_type)
 
     async def close(self, status: SessionStatus, summary: str = "") -> None:
+        await self.lsp.close()  # the language server outlives nothing: stop it first
         for model in (self.pool.primary, self.pool.small):
             if isinstance(model, MLXModel):
                 await model.unload()

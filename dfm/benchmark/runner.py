@@ -44,6 +44,7 @@ _OFF = {
     "integrations.repocanon.enabled": False,
     "integrations.repokg.enabled": False,
     "integrations.reflex.enabled": False,
+    "integrations.lsp.enabled": False,
     "models.apple.enabled": False,
 }
 ABLATIONS: dict[str, dict[str, Any]] = {
@@ -61,6 +62,8 @@ ABLATIONS: dict[str, dict[str, Any]] = {
     # strategy comparison, not an integration: everything "coder" does, but the legacy
     # whole-suite-after-every-edit inner checks, so `coder` vs this is the #23 comparison
     "+per-edit-tests": {**_OFF, "verification.inner_scope": "full"},
+    # language-server context vs everything else off: the #22 comparison (`coder` has lsp off)
+    "lsp": {**_OFF, "integrations.lsp.enabled": True},
 }
 
 

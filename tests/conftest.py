@@ -59,7 +59,9 @@ def home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     `gh` or `kubectl`."""
     h = tmp_path / "home"
     (h / ".config" / "dfm").mkdir(parents=True)
-    (h / ".config" / "dfm" / "config.toml").write_text("[models.apple]\nenabled = false\n")
+    (h / ".config" / "dfm" / "config.toml").write_text(
+        "[models.apple]\nenabled = false\n[integrations.lsp]\nenabled = false\n"
+    )
     monkeypatch.setenv("HOME", str(h))
     monkeypatch.setenv("PATH", TEST_PATH)
     monkeypatch.delenv("XDG_CONFIG_HOME", raising=False)

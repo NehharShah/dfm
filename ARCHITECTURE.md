@@ -40,6 +40,8 @@ flowchart TB
         KG["RepoKG<br/>modules, edges, structural diff"]
         RX["Reflex<br/>past practices, approved skills"]
         LA["Language adapters<br/>Python · TS · Rust · Go · Swift · Solidity · Cairo"]
+    LSP["LSP provider<br/>diagnostics · symbols · one server per runtime"]
+    LSP --> CE
     end
 
     RO --> AL["Agent loop<br/>one action per step · verify · repair"]
@@ -343,7 +345,8 @@ repository/     repository intelligence and freshness
 integrations/   repocanon/, repokg/, reflex/, github/
 tools/          filesystem/, git/, shell/ (classifier, rules, runner), languages/, docker/,
                 kubernetes/, blockchain/, packages, logs
-lsp/            language server client (built and tested; not yet wired into the context engine)
+lsp/            language server client plus the provider that keeps one server per runtime,
+                caches diagnostics/symbols against file hashes, and collects them into context
 execution/      execution environment, filesystem boundary, git hardening
 processes/      process manager and registry
 services/       local service lifecycle
