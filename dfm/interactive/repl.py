@@ -55,13 +55,36 @@ def _history(path: Path) -> History:
         return InMemoryHistory()
 
 
-@contextlib.contextmanager
-def no_echo(stream: TextIO | None) -> Generator[None]:
-    """Hide input while a request runs and discard any unseen type-ahead on exit.
+def _drain_pending(fd: int) -> str:
+    """Read whatever the tty already buffered, without blocking on more."""
+    import fcntl
 
-    Leaving complete lines in the terminal queue makes them arrive at the *next* prompt
-    already submitted, without the developer seeing or explicitly submitting that turn.
-    Clear only input (not output) before restoring terminal echo. Ctrl-C still interrupts.
+    flags = fcntl.fcntl(fd, fcntl.F_GETFL)
+    fcntl.fcntl(fd, fcntl.F_SETFL, flags | os.O_NONBLOCK)
+    chunks: list[bytes] = []
+    try:
+        while True:
+            try:
+                chunk = os.read(fd, 4096)
+            except BlockingIOError:
+                break
+            if not chunk:
+                break
+            chunks.append(chunk)
+    finally:
+        fcntl.fcntl(fd, fcntl.F_SETFL, flags)
+    return b"".join(chunks).decode(errors="replace")
+
+
+@contextlib.contextmanager
+def no_echo(stream: TextIO | None, stash: list[str] | None = None) -> Generator[None]:
+    """Hide input while a request runs; the queue never leaves this block with data.
+
+    A queued newline would otherwise arrive at the *next* prompt already submitted, without
+    the developer seeing or explicitly sending that turn. With `stash`, the typed text is
+    recovered — drained off the queue and handed back as visible, editable default text at the
+    next prompt, where Enter submits it on purpose; without `stash`, discarded. Either way
+    the queue is empty on exit. Ctrl-C still interrupts.
     """
     if stream is None or not stream.isatty():
         yield
@@ -76,8 +99,13 @@ def no_echo(stream: TextIO | None) -> Generator[None]:
     finally:
         try:
             # A queued newline must never become an invisible follow-up request.
-            # The old behavior retained input typed with terminal echo disabled.
-            termios.tcflush(fd, termios.TCIFLUSH)
+            if stash is None:
+                termios.tcflush(fd, termios.TCIFLUSH)
+            else:
+                typed = _drain_pending(fd)
+                for piece in typed.replace("\r\n", "\n").replace("\r", "\n").split("\n"):
+                    if piece.strip():
+                        stash.append(piece[:4000])
         finally:
             termios.tcsetattr(fd, termios.TCSANOW, saved)
 
@@ -186,10 +214,20 @@ async def run(
     loop = asyncio.get_running_loop()
     status: SessionStatus = "completed"
     input_sequence = 0
+    # typed while a request ran: visible at the next prompt, never auto-sent on its own
+    recovered: list[str] = []
     try:
         while True:
+            default = ""
+            if recovered:
+                default = recovered.pop(0)
+                left = len(recovered) + 1
+                display.note(
+                    f"Recovered text typed while the request ran ({left} line(s) left): "
+                    "shown below; Enter sends it."
+                )
             try:
-                line = await requests.prompt_async(PROMPT)
+                line = await requests.prompt_async(PROMPT, default=default)
             except KeyboardInterrupt:
                 continue
             except EOFError:
@@ -208,7 +246,7 @@ async def run(
             with contextlib.suppress(NotImplementedError, RuntimeError):
                 loop.add_signal_handler(signal.SIGINT, task.cancel)
             try:
-                with no_echo(None if pt_input is not None else sys.stdin):
+                with no_echo(None if pt_input is not None else sys.stdin, recovered):
                     keep_going = await task
             except asyncio.CancelledError:
                 if not task.cancelled():

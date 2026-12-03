@@ -7,6 +7,14 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning:
 
 ### Added
 
+- Long-task visibility and safe input in the interactive session (#28): the display names the
+  context budget while selecting (`1,536/6,000 tokens selected`), each checkpoint prints
+  `checkpoint · <stage>` as the partial state cancellation would leave, and test results say
+  their breadth (`· targeted`). Text typed during a request is drained and re-offered at the
+  next prompt as visible, editable default text (explicit Enter; the legacy path still
+  discards), so an unintended line can never dispatch itself. ADR 0017 fixes the editor-
+  connection design: an owner-only, read-only view of the trace, never a control plane.
+
 - MCP servers (stdio only, opt-in): `[mcp]` configuration adds local tool servers whose tools
   reach the model as one `call_tool` action, each call through the same policy → sandbox →
   redaction → audit chain as built-ins (read-only hints classify as reads, others as

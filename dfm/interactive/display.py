@@ -11,7 +11,7 @@ from __future__ import annotations
 import difflib
 from collections.abc import Iterable
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 from rich.console import Console
 from rich.markdown import Markdown
@@ -124,7 +124,24 @@ class Display:
             handler(payload)
 
     def _on_context_selected(self, p: dict[str, Any]) -> None:
-        self.working("Reading the repository")
+        budget = p.get("budget")
+        used = total = 0
+        if isinstance(budget, dict):
+            b: dict[str, Any] = cast(dict[str, Any], budget)
+            try:
+                used, total = int(b.get("used", 0)), int(b.get("total", 0))
+            except (TypeError, ValueError):
+                used = total = 0
+        if total:
+            self.working(f"Reading the repository · {used:,}/{total:,} tokens selected")
+        else:
+            self.working("Reading the repository")
+
+    def _on_checkpoint(self, p: dict[str, Any]) -> None:
+        stage = str(p.get("stage") or "")
+        if stage:
+            # where the loop is: what survives a cancellation, what resume would pick up
+            self.detail(f"checkpoint · {stage} (state safe)")
 
     def _on_model_started(self, p: dict[str, Any]) -> None:
         step, effort = p.get("step"), p.get("reasoning")
@@ -159,7 +176,9 @@ class Display:
             return
         passed, failed = p.get("passed", 0), p.get("failed", 0)
         ok = bool(p.get("ok"))
-        self.detail(f"{passed} passed, {failed} failed", "green" if ok else "red")
+        scope = str(p.get("scope") or "")
+        breadth = f" · {scope}" if scope and scope != "full" else ""
+        self.detail(f"{passed} passed, {failed} failed{breadth}", "green" if ok else "red")
 
     def _on_command_started(self, p: dict[str, Any]) -> None:
         if self._in_tests:
