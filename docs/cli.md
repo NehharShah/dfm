@@ -30,6 +30,7 @@ Usage: dfm [OPTIONS] COMMAND [ARGS]...
 │ commit           Commit what is already staged: policy approval required, and never pushed.      │
 │ switch           Switch branches: clean trees only; a dirty tree refuses with the safe ways      │
 │                  forward.                                                                        │
+│ acp              Serve the Agent Client Protocol on stdio for Zed and other ACP editors.         │
 │ ask              Answer a question about the repository from RepoCanon + RepoKG facts (no        │
 │                  edits).                                                                         │
 │ plan             Plan a change without editing anything (tests run in a read-only sandbox).      │
@@ -68,6 +69,19 @@ Usage: dfm [OPTIONS] COMMAND [ARGS]...
 │ repo             Repository intelligence: RepoCanon facts and the RepoKG graph.                  │
 │ models           Local MLX coding models: what is here, what fits, which DFM uses.               │
 │ memory           Reflex practices and skills relevant to this repository (read-only).            │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+```
+
+## dfm acp
+
+```text
+Usage: dfm acp [OPTIONS]
+
+ Serve the Agent Client Protocol on stdio for Zed and other ACP editors.
+
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ --repo        <path>  Repository root.                                                           │
+│ --help                Show this message and exit.                                                │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
 ```
 

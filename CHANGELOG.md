@@ -7,6 +7,16 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning:
 
 ### Added
 
+- `dfm acp`: an Agent Client Protocol server for Zed and other editors — JSON-RPC over
+  stdio (stdout is frames only), `initialize`/`session/new`/`session/prompt`/`session/
+  cancel`, trace records replayed as `session/update` (tool lifecycles, checkpoints, turn
+  summary), and every proposed action flowing through the existing policy engine as an ACP
+  permission round trip that fails closed on non-answer, disconnection or hard-confirmation
+  actions. Unknown methods (notably `session/load`) are refused, so an editor cannot author
+  a user turn outside `session/prompt`; server and client id namespaces cannot collide.
+  Zed `agent_servers` snippet in the guide, ADR 0022, six tests including a real `dfm acp`
+  subprocess handshake over real pipes (#37).
+
 - Spike report: constrained decoding of tool calls in the MLX worker — the mlx-lm
   0.32.2 `logits_processors` hook is verified end-to-end to DFM's worker (`stream_generate`
   → `generate_step`, applied pre-sample every step), a 99%-vocab tool-JSON mask costs

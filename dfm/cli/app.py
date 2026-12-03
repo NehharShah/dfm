@@ -8,6 +8,7 @@ from typing import Annotated
 import typer
 
 from dfm import __version__
+from dfm.cli.acp_cmd import acp
 from dfm.cli.ask_cmd import ask
 from dfm.cli.benchmark_cmd import benchmark
 from dfm.cli.ci_cmd import ci
@@ -54,6 +55,7 @@ app.command("doctor")(doctor)
 app.command("diff")(diff)
 app.command("commit")(commit)
 app.command("switch")(switch)
+app.command("acp")(acp)
 app.command("ask")(ask)
 app.command("plan")(plan)
 app.command("implement")(implement)
