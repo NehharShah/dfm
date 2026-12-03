@@ -7,6 +7,16 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning:
 
 ### Added
 
+- Record/replay and failure mining: `dfm implement --record` writes a TRACE-redacted tape
+  beside the trace (each model call's request fingerprint, response and expressed actions);
+  `dfm replay <tape>` re-asks the current harness those exact questions in a worktree at
+  the recorded base with **no model involved at all**, reporting request-fingerprint and
+  parse divergences and exiting non-zero when the harness stopped behaving like the one
+  that was recorded. `dfm sessions mine <id> --consent` (explicit consent, redacted, local
+  only) turns a failed session — loop detection from its own repeated commands — into a
+  fixture the reference suite executes via `dfm benchmark --extra`, graded honestly fail to
+  invalid — never a silent pass (#40).
+
 - Best-of-N attempts and an unattended queue: `dfm implement --attempts N` runs N isolated,
   policy-gated worktrees (concurrency from the performance preset: quiet/balanced/maximum
   = 1/2/3, one shared coder) and picks the winner by the issue's order — verified ledger

@@ -8,10 +8,11 @@ worktree and the result comes back as a patch file the developer applies.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from dfm.models.base import Model, ModelError
+from dfm.models.tape import RecordingCoder, ReplayCoder
 from dfm.orchestration.agent import AgentLoop, TaskOutcome
 from dfm.orchestration.plan import load_plan
 from dfm.orchestration.runtime import Runtime
@@ -29,12 +30,24 @@ class ImplementOptions:
     max_steps: int = 25
     allow_generated_edits: bool = False  # edit generated output directly (explicit override)
     coder: Model | None = None  # tests / benchmarks inject a model
+    # record/replay (issue #40): `record` writes this session's tape beside its trace;
+    # `replay_tape` serves a recorded tape instead of a model and reports divergences
+    record: bool = False
+    replay_tape: Path | None = None
 
 
 @dataclass
 class ImplementResult:
     outcome: TaskOutcome
     patch_path: Path | None = None
+    # replay runs: where the current harness diverged from the tape (empty when identical)
+    divergences: list[str] = field(default_factory=list[str])
+
+
+def _divergences(coder: Model | None) -> list[str]:
+    if isinstance(coder, ReplayCoder):
+        return list(coder.divergences)
+    return []
 
 
 async def _pick_coder(rt: Runtime, request: str, opts: ImplementOptions) -> Model | None:
@@ -62,7 +75,18 @@ async def implement(
         rt.event(
             "note", text=f"executing plan from session {opts.from_plan}", files=sorted(planned)
         )
-    coder = await _pick_coder(rt, request, opts)
+    if opts.replay_tape is not None:
+        # no model is consulted at all: the tape is tomorrow's (and yesterday's) coder
+        coder = ReplayCoder(opts.replay_tape)
+    else:
+        coder = await _pick_coder(rt, request, opts)
+        if opts.record and coder is not None:
+            coder = RecordingCoder(
+                coder,
+                rt.session.path.with_suffix(".tape.jsonl"),
+                repo=rt.repo,
+                session_id=rt.session.id,
+            )
 
     if not opts.worktree:
         loop = AgentLoop(
@@ -72,7 +96,8 @@ async def implement(
             planned_paths=planned,
             allow_generated_edits=opts.allow_generated_edits,
         )
-        return ImplementResult(await loop.run(request))
+        outcome = await loop.run(request)
+        return ImplementResult(outcome, divergences=_divergences(coder))
 
     if not is_git_repo(rt.repo):
         raise ToolError("--worktree needs a Git repository")
@@ -112,6 +137,6 @@ async def implement(
             patch=str(patch_path),
             inner_session=inner.session.id,
         )
-        return ImplementResult(outcome, patch_path)
+        return ImplementResult(outcome, patch_path, _divergences(coder))
     finally:
         manager.remove(worktree)

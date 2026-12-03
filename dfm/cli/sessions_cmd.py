@@ -1,5 +1,6 @@
 """`dfm sessions`: sessions recorded for the current repository."""
 
+import json
 from pathlib import Path
 from typing import Annotated
 
@@ -60,6 +61,48 @@ def export(
 ) -> None:
     """Print a session trace (versioned JSONL, already redacted): the format Reflex reads."""
     typer.echo(_locate(session_id).read_text(), nl=False)
+
+
+@sessions_app.command("mine")
+def mine(
+    session_id: Annotated[str, typer.Argument(help="Session id from `dfm sessions`.")],
+    repo: Annotated[
+        Path | None, typer.Option("--repo", help="Repository whose content becomes files.")
+    ] = None,
+    out: Annotated[
+        Path, typer.Option("--out", help="Where to write the task fixture JSON.")
+    ] = Path("mined-fixture.json"),
+    consent: Annotated[
+        bool,
+        typer.Option(
+            "--consent",
+            help="Required: confirm you chose to copy this session's (redacted) repo content.",
+        ),
+    ] = False,
+) -> None:
+    """Turn a failed session into a runnable benchmark fixture (local, redacted, consensual)."""
+    from dfm.config import discover_repo_root
+    from dfm.orchestration.mining import mine_session
+
+    trace = _locate(session_id)
+    if not consent:
+        console.print(
+            "[red]consent required:[/red] --consent confirms this session's repository "
+            "content (redacted, local only, yours) becomes a benchmark fixture; nothing "
+            "was or will be uploaded"
+        )
+        raise typer.Exit(2)
+    root = discover_repo_root(repo or Path.cwd())
+    try:
+        fixture = mine_session(trace, root, consent=True)
+    except ValueError as exc:
+        console.print(f"[red]error:[/red] {exc}")
+        raise typer.Exit(1) from exc
+    out.write_text(json.dumps(fixture, indent=1, sort_keys=True) + "\n")
+    console.print(
+        f"wrote {out} · {fixture['title']} · {len(fixture['files'])} file(s)\n"
+        f"run it: dfm benchmark --extra {out} --reference --ablation coder"
+    )
 
 
 @sessions_app.command("validate")

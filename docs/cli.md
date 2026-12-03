@@ -34,6 +34,8 @@ Usage: dfm [OPTIONS] COMMAND [ARGS]...
 │ ask              Answer a question about the repository from RepoCanon + RepoKG facts (no        │
 │                  edits).                                                                         │
 │ receipt          Render a run receipt (a PR-shaped Markdown summary of one agent run).           │
+│ replay           Replay a recorded tape against the current harness; report divergences (no      │
+│                  model).                                                                         │
 │ verify-receipt   Re-check that the working tree still matches the receipt's fingerprints.        │
 │ plan             Plan a change without editing anything (tests run in a read-only sandbox).      │
 │ implement        Make the change, run the checks, and report only what was verified.             │
@@ -127,6 +129,8 @@ Usage: dfm benchmark [OPTIONS]
 │ --save-baseline        <path>   Write this run's outcomes, costs and environment to a baseline   │
 │                                 file.                                                            │
 │ --compare              <path>   Compare with a baseline file: an outcome that got worse exits 1. │
+│ --extra                <path>   JSON task fixtures to add (mined failures: `dfm sessions mine    │
+│                                 ...`).                                                           │
 │ --list                          List the tasks and exit.                                         │
 │ --json                          Print results as JSON.                                           │
 │ --help                          Show this message and exit.                                      │
@@ -311,6 +315,8 @@ Usage: dfm implement [OPTIONS] {task}
 │ --attempts               <int range> [x>=1]  Run N isolated attempts and pick the verified       │
 │                                              winner as a patch.                                  │
 │                                              [default: 1]                                        │
+│ --record                                     Record this session's model calls as a replayable   │
+│                                              tape.                                               │
 │ --json                                       Machine-readable output.                            │
 │ --help                                       Show this message and exit.                         │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
@@ -701,6 +707,24 @@ Usage: dfm receipt [OPTIONS] {file}
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
 ```
 
+## dfm replay
+
+```text
+Usage: dfm replay [OPTIONS] {tape}
+
+ Replay a recorded tape against the current harness; report divergences (no model).
+
+╭─ Arguments ──────────────────────────────────────────────────────────────────────────────────────╮
+│ *    tape      <path>  A `<session>.tape.jsonl` file. [required]                                 │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ --repo             <path>  Repository root.                                                      │
+│ --max-steps        <int>   [default: 25]                                                         │
+│ --json                     Machine-readable output.                                              │
+│ --help                     Show this message and exit.                                           │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+```
+
 ## dfm repo
 
 ```text
@@ -861,6 +885,7 @@ Usage: dfm sessions [OPTIONS] COMMAND [ARGS]...
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
 ╭─ Commands ───────────────────────────────────────────────────────────────────────────────────────╮
 │ export    Print a session trace (versioned JSONL, already redacted): the format Reflex reads.    │
+│ mine      Turn a failed session into a runnable benchmark fixture (local, redacted, consensual). │
 │ validate  Check a trace against the DFM session protocol v1.                                     │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
 ```
@@ -877,6 +902,25 @@ Usage: dfm sessions export [OPTIONS] {session_id}
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
 ╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
 │ --help          Show this message and exit.                                                      │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+```
+
+## dfm sessions mine
+
+```text
+Usage: dfm sessions mine [OPTIONS] {session_id}
+
+ Turn a failed session into a runnable benchmark fixture (local, redacted, consensual).
+
+╭─ Arguments ──────────────────────────────────────────────────────────────────────────────────────╮
+│ *    session_id      <str>  Session id from `dfm sessions`. [required]                           │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ --repo           <path>  Repository whose content becomes files.                                 │
+│ --out            <path>  Where to write the task fixture JSON. [default: mined-fixture.json]     │
+│ --consent                Required: confirm you chose to copy this session's (redacted) repo      │
+│                          content.                                                                │
+│ --help                   Show this message and exit.                                             │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
 ```
 

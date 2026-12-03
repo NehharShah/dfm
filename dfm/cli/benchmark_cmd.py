@@ -57,6 +57,13 @@ def benchmark(
             help="Compare with a baseline file: an outcome that got worse exits 1.",
         ),
     ] = None,
+    extra: Annotated[
+        Path | None,
+        typer.Option(
+            "--extra",
+            help="JSON task fixtures to add (mined failures: `dfm sessions mine ...`).",
+        ),
+    ] = None,
     list_tasks: Annotated[bool, typer.Option("--list", help="List the tasks and exit.")] = False,
     as_json: Annotated[bool, typer.Option("--json", help="Print results as JSON.")] = False,
 ) -> None:
@@ -71,6 +78,16 @@ def benchmark(
     except KeyError as exc:
         console.print(f"[red]error:[/red] unknown task {exc}; see `dfm benchmark --list`")
         raise typer.Exit(2) from exc
+    if extra is not None:
+        from dfm.benchmark.tasks import load_tasks_file
+
+        try:
+            mined = load_tasks_file(extra)
+        except (ValueError, OSError) as exc:
+            console.print(f"[red]error:[/red] task file: {exc}")
+            raise typer.Exit(2) from exc
+        known = {task.id for task in chosen}
+        chosen += [task for task in mined if task.id not in known]
     ablations = ablation or ["coder", "full"]
     unknown = [a for a in ablations if a not in ABLATIONS]
     if unknown:

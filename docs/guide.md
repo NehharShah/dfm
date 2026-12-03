@@ -319,6 +319,28 @@ DFM does not commit, push or rewrite history. Changes stay in your working tree 
 with `--worktree`) for you to review and commit. Services DFM started for the task are stopped
 when it ends, however it ends.
 
+### Replay a session, mine a failure
+
+```bash
+dfm implement --record "clean up the retry logic"   # writes <session>.tape.jsonl
+dfm replay <session>.tape.jsonl                     # no model: asks the current harness
+                                                     # the recorded questions, exits 1 on drift
+dfm sessions mine <session> --consent --out fixture.json
+dfm benchmark --extra fixture.json --reference --ablation coder
+```
+
+A tape records every model call (a fingerprint of exactly what was visible to the model,
+its redacted response, the actions that text expressed), so a harness change can be tested
+against real past behaviour: `dfm replay` runs a fresh worktree at the tape's recorded
+base and reports every place the current harness asks a *different* question (fingerprint)
+or reads the same answer *differently* (parse), instead of pretending nothing moved.
+
+`dfm sessions mine` turns a failed session into a runnable fixture for the reference suite
+— with your explicit `--consent`, redacted like everything else, and local only: tracked
+files up to the fixture caps, the original request, the failing check the loop itself once
+ran. The suite then runs it as an ordinary task; a still-reproducing failure honestly
+grades `fail`, and `invalid` is the report that the tree moved on.
+
 ### Several attempts, or an overnight list
 
 ```bash

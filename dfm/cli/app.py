@@ -37,7 +37,7 @@ from dfm.cli.services_cmd import services
 from dfm.cli.sessions_cmd import sessions_app
 from dfm.cli.setup_cmd import setup
 from dfm.cli.status_cmd import profile, status
-from dfm.cli.work_cmd import implement, plan, resume
+from dfm.cli.work_cmd import implement, plan, replay, resume
 from dfm.config import ConfigError, ConfigOverrides, discover_repo_root
 from dfm.tools.git.hardening import harden_process
 
@@ -61,6 +61,7 @@ app.command("switch")(switch)
 app.command("acp")(acp)
 app.command("ask")(ask)
 app.command("receipt")(receipt)
+app.command("replay")(replay)
 app.command("verify-receipt")(verify_receipt)
 app.command("plan")(plan)
 app.command("implement")(implement)
