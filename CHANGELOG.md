@@ -7,6 +7,15 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning:
 
 ### Added
 
+- `dfm switch` and `dfm commit`: the developer-requested half of Git change management (#26).
+  A clean tree switches after policy approval; a dirty tree is refused with its non-destructive
+  ways forward (commit here, keep working through a worktree, finish the merge first) and
+  nothing moves; unfinished operations and conflicts block before any ref changes; untracked
+  files travel untouched. `dfm commit` commits only what is staged, only when asked, through the
+  same approval — never a push, never a force flag. Covered end to end in
+  `tests/test_git_workflows.py` (clean, dirty, untracked, conflict, detached and denial cases,
+  plus the non-interactive CLI refusing both commands).
+
 - `models.performance` presets (`quiet` / `balanced` / `maximum`): what the machine is for,
   resolved before weights load — `quiet` caps context at 16k and paces from moderate pressure,
   `maximum` never pauses for heat, `balanced` keeps the configured values (#25).

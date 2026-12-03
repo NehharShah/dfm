@@ -299,6 +299,18 @@ steps fold to one line each — the step's title *and* the first line of what ha
 refusal or an approval direction keeps its wording) — while the task, the commands and the
 rules of conduct never move.
 
+### Branches and commits
+
+`dfm switch <branch>` and `dfm switch -c <branch>` move HEAD only from a **clean** tree and
+only after policy approves (interactive sessions: `y`; without a terminal the command refuses
+and explains how). A tree with staged or unstaged work is refused with the ways forward:
+commit it with `dfm commit -m "…"`, leave it here and work through `--worktree`, or finish an
+unfinished merge first — nothing is carried off, dropped or force-switched, and untracked
+notes travel with you on their own. `dfm commit` stages nothing itself: it commits **what is
+already staged**, with the same approval gate, and never pushes; pushing, deleting branches
+and rewriting history each stay their own explicit, separately approved acts (and the
+classifier rejects their force forms outright).
+
 ## Offline behaviour
 
 Offline, DFM can analyze repositories, route with Apple FM, code with the local model, build and

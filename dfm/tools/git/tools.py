@@ -271,3 +271,61 @@ class GitTools:
             raise ToolError(f"policy denied git commit: {verdict.reason}")
         await self._git_ok("commit", "-m", message)
         return (await self._git_ok("rev-parse", "HEAD")).strip()
+
+    async def switch(self, target: str, *, create: bool = False, user_requested: bool) -> str:
+        """`git switch [-c] target`, only when the developer asked for it in this session.
+
+        Nothing in the working tree may be at risk: an operation in progress, an unresolved
+        conflict, or any *tracked* change (staged, unstaged, partially staged) refuses the
+        switch and names the non-destructive ways forward instead. Untracked files are carried
+        by git itself and cannot be lost. Policy approves the ref move; there is no force and no
+        path variant here, ever.
+        """
+        if not user_requested:
+            raise ToolError("DFM switches branches only when you ask it to (`dfm switch`)")
+        if not target.strip() or target.startswith(("-", "~", "^", ":")):
+            raise ToolError(f"invalid branch {target!r}")
+        from dfm.tools.git.guard import GitGuard  # local: guard imports this module too
+
+        state = GitGuard(self.repo).inspect()
+        blocking = state.blocking  # merge/rebase/... in progress, unresolved conflicts first
+        status = await self.status()
+        at_risk = sorted({*status.staged(), *status.unstaged()})
+        if blocking or at_risk:
+            ways: list[str] = []
+            if at_risk:
+                ways.append(
+                    'commit the changes with `dfm commit -m "…"`, or drop them in the current '
+                    "branch before switching"
+                )
+                ways.append(
+                    "leave them here and keep working: `dfm implement --worktree` starts from "
+                    "this branch's HEAD in an isolated worktree and returns a patch"
+                )
+            if blocking:
+                ways.append("finish or abort the " + " and ".join(blocking) + " first")
+            details = (
+                f" ({', '.join(at_risk[:6])}{'…' if len(at_risk) > 6 else ''})" if at_risk else ""
+            )
+            raise ToolError(
+                f"not switching to {target!r}: "
+                + (
+                    "; ".join([*blocking, f"uncommitted changes{details}"])
+                    if blocking
+                    else f"uncommitted changes{details}"
+                )
+                + ". Ways forward: "
+                + "; ".join(ways)
+                + ". Nothing was changed."
+            )
+        verb = "switch -c" if create else "switch"
+        verdict = await self.policy.authorize(
+            ProposedAction(
+                "git", ActionClass.LOCAL_STATE_CHANGE, f"git {verb} {target}", self.proposed_by
+            )
+        )
+        if verdict.decision is not Decision.ALLOW:
+            raise ToolError(f"policy denied git {verb}: {verdict.reason}")
+        args = ("switch", "-c", target) if create else ("switch", target)
+        await self._git_ok(*args)
+        return (await self._git_ok("rev-parse", "--abbrev-ref", "HEAD")).strip()

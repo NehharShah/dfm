@@ -21,6 +21,9 @@ Usage: dfm [OPTIONS] COMMAND [ARGS]...
 ╭─ Commands ───────────────────────────────────────────────────────────────────────────────────────╮
 │ doctor           Check this machine: models, integrations, tools, policy. Read-only and offline. │
 │ diff             Show what changed against a base ref (read-only).                               │
+│ commit           Commit what is already staged: policy approval required, and never pushed.      │
+│ switch           Switch branches: clean trees only; a dirty tree refuses with the safe ways      │
+│                  forward.                                                                        │
 │ ask              Answer a question about the repository from RepoCanon + RepoKG facts (no        │
 │                  edits).                                                                         │
 │ plan             Plan a change without editing anything (tests run in a read-only sandbox).      │
@@ -156,6 +159,20 @@ Usage: dfm comments [OPTIONS] {number}
 │ --offline                Use the local cache only; do not contact GitHub.                        │
 │ --json                   Machine-readable output.                                                │
 │ --help                   Show this message and exit.                                             │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+```
+
+## dfm commit
+
+```text
+Usage: dfm commit [OPTIONS]
+
+ Commit what is already staged: policy approval required, and never pushed.
+
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ *  --message  -m      <str>   Commit message (repeat a flag for more lines). [required]          │
+│    --repo             <path>  Repository root.                                                   │
+│    --help                     Show this message and exit.                                        │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
 ```
 
@@ -778,5 +795,22 @@ Usage: dfm status [OPTIONS]
 │ --limit        <int>   Sessions to show. [default: 5]                                            │
 │ --json                 Machine-readable output.                                                  │
 │ --help                 Show this message and exit.                                               │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+```
+
+## dfm switch
+
+```text
+Usage: dfm switch [OPTIONS] {branch}
+
+ Switch branches: clean trees only; a dirty tree refuses with the safe ways forward.
+
+╭─ Arguments ──────────────────────────────────────────────────────────────────────────────────────╮
+│ *    branch      <str>  A branch to switch to; a new name with --create. [required]              │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ --create  -c              Create the branch if it is new.                                        │
+│ --repo            <path>  Repository root.                                                       │
+│ --help                    Show this message and exit.                                            │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
 ```
