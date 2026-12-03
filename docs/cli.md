@@ -69,6 +69,7 @@ Usage: dfm [OPTIONS] COMMAND [ARGS]...
 │ processes        List and stop processes DFM started (never anyone else's).                      │
 │ sessions         List DFM sessions for this repository.                                          │
 │ repo             Repository intelligence: RepoCanon facts and the RepoKG graph.                  │
+│ queue            Queue unattended requests; each ends as a patch and receipt.                    │
 │ models           Local MLX coding models: what is here, what fits, which DFM uses.               │
 │ memory           Reflex practices and skills relevant to this repository (read-only).            │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
@@ -302,13 +303,16 @@ Usage: dfm implement [OPTIONS] {task}
 │ *    task      <str>  What you want done. [required]                                             │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
 ╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
-│ --repo                   <path>  Repository root.                                                │
-│ --from-plan              <str>   Session id of a saved plan.                                     │
-│ --worktree                       Work in an isolated worktree; get a patch.                      │
-│ --max-steps              <int>   Coder steps before stopping. [default: 25]                      │
-│ --allow-generated                Allow editing generated files directly.                         │
-│ --json                           Machine-readable output.                                        │
-│ --help                           Show this message and exit.                                     │
+│ --repo                   <path>              Repository root.                                    │
+│ --from-plan              <str>               Session id of a saved plan.                         │
+│ --worktree                                   Work in an isolated worktree; get a patch.          │
+│ --max-steps              <int>               Coder steps before stopping. [default: 25]          │
+│ --allow-generated                            Allow editing generated files directly.             │
+│ --attempts               <int range> [x>=1]  Run N isolated attempts and pick the verified       │
+│                                              winner as a patch.                                  │
+│                                              [default: 1]                                        │
+│ --json                                       Machine-readable output.                            │
+│ --help                                       Show this message and exit.                         │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
 ```
 
@@ -618,6 +622,66 @@ Usage: dfm profile [OPTIONS] [session]
 ╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
 │ --json          Machine-readable output.                                                         │
 │ --help          Show this message and exit.                                                      │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+```
+
+## dfm queue
+
+```text
+Usage: dfm queue [OPTIONS] COMMAND [ARGS]...
+
+ Queue unattended requests; each ends as a patch and receipt.
+
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ --help          Show this message and exit.                                                      │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭─ Commands ───────────────────────────────────────────────────────────────────────────────────────╮
+│ add   Enqueue requests (they run later with `dfm queue run`).                                    │
+│ run   Run pending items in order; crashes leave `interrupted`, never silence.                    │
+│ list  Show what ran, what failed, and what never started.                                        │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+```
+
+## dfm queue add
+
+```text
+Usage: dfm queue add [OPTIONS] {requests}...
+
+ Enqueue requests (they run later with `dfm queue run`).
+
+╭─ Arguments ──────────────────────────────────────────────────────────────────────────────────────╮
+│ *    requests      <str>  One or more requests to run in order. [required]                       │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ --help          Show this message and exit.                                                      │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+```
+
+## dfm queue list
+
+```text
+Usage: dfm queue list [OPTIONS]
+
+ Show what ran, what failed, and what never started.
+
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ --json          Machine-readable output.                                                         │
+│ --help          Show this message and exit.                                                      │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+```
+
+## dfm queue run
+
+```text
+Usage: dfm queue run [OPTIONS]
+
+ Run pending items in order; crashes leave `interrupted`, never silence.
+
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ --limit             <int>  Run at most N pending items. [default: 0]                             │
+│ --require-ac               Refuse to run on battery power.                                       │
+│ --json                     Machine-readable output.                                              │
+│ --help                     Show this message and exit.                                           │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
 ```
 

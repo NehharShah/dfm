@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+from pathlib import Path
 from typing import Annotated
 
 import typer
@@ -12,6 +13,7 @@ from dfm.orchestration.agent import outcome_payload
 from dfm.orchestration.implement import ImplementOptions
 from dfm.orchestration.implement import implement as run_implement
 from dfm.orchestration.plan import plan as run_plan
+from dfm.orchestration.runtime import Runtime
 from dfm.routing import is_resume_request
 from dfm.tools.errors import ToolError
 
@@ -57,9 +59,37 @@ def implement(
         bool,
         typer.Option("--allow-generated", help="Allow editing generated files directly."),
     ] = False,
+    attempts: Annotated[
+        int,
+        typer.Option(
+            "--attempts",
+            help="Run N isolated attempts and pick the verified winner as a patch.",
+            min=1,
+        ),
+    ] = 1,
     as_json: JsonOption = False,
 ) -> None:
     """Make the change, run the checks, and report only what was verified."""
+    if attempts > 1:
+        if from_plan:
+            console.print("[red]error:[/red] --attempts runs fresh attempts; no --from-plan")
+            raise typer.Exit(2)
+        if worktree:
+            console.print("[red]error:[/red] each attempt already runs in its own worktree")
+            raise typer.Exit(2)
+        raise typer.Exit(
+            asyncio.run(
+                _go_attempts(
+                    ctx,
+                    task,
+                    repo,
+                    count=attempts,
+                    max_steps=max_steps,
+                    allow_generated=allow_generated,
+                    as_json=as_json,
+                )
+            )
+        )
     if is_resume_request(task) and from_plan is None and not worktree:
         resume(ctx, None, repo, max_steps)  # "resume what we were doing yesterday"
         return
@@ -108,6 +138,98 @@ def implement(
         )
 
     raise typer.Exit(asyncio.run(go()))
+
+
+async def _go_attempts(
+    ctx: typer.Context,
+    task: str,
+    repo: Path | None,
+    *,
+    count: int,
+    max_steps: int,
+    allow_generated: bool,
+    as_json: bool,
+) -> int:
+    """Best-of-N (issue #39): several worktree runs, the ledger picks the winner, the
+    developer applies a patch — this command never commits, pushes or edits their tree."""
+    from dfm.config import discover_repo_root
+    from dfm.models.base import Model
+    from dfm.orchestration.attempts import Attempt, run_attempts
+
+    root = discover_repo_root(repo or Path.cwd())
+
+    def make(primary: Model | None) -> Runtime:
+        from dfm.config import ConfigOverrides
+
+        overrides = ctx.find_root().obj
+        return Runtime.create(
+            root,
+            request=task,
+            mode="implement",
+            overrides=overrides if isinstance(overrides, ConfigOverrides) else None,
+            primary=primary,
+        )
+
+    first = make(None)
+    preset = str(first.loaded.config.models.performance)
+    batch = await run_attempts(
+        task,
+        first=first,
+        follower=make,
+        count=count,
+        preset=preset,
+        opts=ImplementOptions(max_steps=max_steps, allow_generated_edits=allow_generated),
+    )
+    winner = batch.winner
+
+    def view(attempt: Attempt) -> dict[str, object]:
+        return {
+            "index": attempt.index,
+            "session": attempt.outcome.session_id,
+            "status": str(attempt.outcome.status),
+            "verified": len(attempt.outcome.verified),
+            "denials": attempt.denials,
+            "patch": str(attempt.patch_path) if attempt.patch_path else None,
+            "bytes": attempt.patch_bytes,
+            "receipt": str(attempt.receipt) if attempt.receipt else None,
+            "summary": attempt.outcome.summary,
+        }
+
+    if as_json:
+        typer.echo(
+            json.dumps(
+                {
+                    "winner": view(winner),
+                    "attempts": [view(a) for a in batch.attempts],
+                    "applied": False,
+                    "concurrency": preset,
+                },
+                indent=2,
+            )
+        )
+    else:
+        console.print(f"[bold]attempts[/bold] (concurrency {preset}):")
+        for attempt in batch.attempts:
+            mark = "*" if attempt is winner else " "
+            console.print(
+                f" {mark} #{attempt.index} {attempt.outcome.status} "
+                f"· verified {len(attempt.outcome.verified)} · denials {attempt.denials}"
+                f" · {attempt.patch_bytes} B patch"
+                + (f" · {attempt.patch_path}" if attempt.patch_path else "")
+            )
+        console.print(
+            f"\n[bold]winner #{winner.index}[/bold]: {winner.outcome.summary}\n"
+            + (f"apply with: git apply {winner.patch_path}" if winner.patch_path else "")
+        )
+        console.print("[dim]nothing was committed, pushed, or applied to your tree[/dim]")
+    outcome = winner.outcome
+    denials = winner.denials
+    return exit_code_for(
+        outcome.status,
+        changed=outcome.changed,
+        denials=denials,
+        failed=outcome.status == "failed",
+    )
 
 
 def resume(

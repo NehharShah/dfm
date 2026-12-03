@@ -319,6 +319,24 @@ DFM does not commit, push or rewrite history. Changes stay in your working tree 
 with `--worktree`) for you to review and commit. Services DFM started for the task are stopped
 when it ends, however it ends.
 
+### Several attempts, or an overnight list
+
+```bash
+dfm implement --attempts 3 "fix the flaky timeout"   # three isolated tries, one winner
+dfm queue add "tidy the changelog" "port the fixture"
+dfm queue list                                        # what ran, what failed, what never started
+dfm queue run --require-ac                            # run pending in order; refuses on battery
+```
+
+Each attempt runs in its own policy-gated worktree and comes back as a **patch only** —
+the chooser prefers the attempt whose verification ledger is green, then the smaller diff,
+then the fewer policy denials, and prints the loser patches for comparison. Nothing is
+committed, pushed or applied to your tree. Queue items run one after another the same way:
+every transition is written atomically, a crash shows up as `interrupted` rather than
+silence, and `pending` afterwards is exactly what did **not** run. Concurrency follows the
+performance preset (quiet 1 · balanced 2 · maximum 3). Give an overnight machine cron or
+launchd `dfm queue run`, and receipts plus patches wait for the morning.
+
 ### While a request runs
 
 The terminal shows the stage as it happens: the spinner names the current phase (reading the
