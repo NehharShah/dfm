@@ -85,7 +85,7 @@ while (req := requests.get()) is not None:
         text = '<|channel|>analysis<|message|>x<|end|><|channel|>final<|message|>{"subject": "Fix add"}<|return|>' if mode == "json" else "<think>t</think>hello"
         if mode == "echo":
             text = req["messages"][-1]["content"]
-        print(json.dumps({"id": rid, "ok": True, "text": text, "prompt_tokens": 12, "generation_tokens": 3, "generation_tps": 50.0, "seconds": 0.05, "peak_gb": 1.0, "stop_reason": stop}), flush=True)
+        print(json.dumps({"id": rid, "ok": True, "text": text, "prompt_tokens": 12, "generation_tokens": 3, "generation_tps": 50.0, "prefill_s": 0.02, "prefill_tps": 800.0, "thermal_pause_s": 0.5, "seconds": 0.05, "peak_gb": 1.0, "stop_reason": stop}), flush=True)
     elif op == "unload":
         print(json.dumps({"id": rid, "ok": True}), flush=True)
         if req.get("exit"):
@@ -134,6 +134,20 @@ async def test_lazy_load_and_reasoning_stripped(tmp_path: Path, env: ExecutionEn
     assert log.read_text().count("load") == 1  # loaded once
     await model.unload()
     assert not model.loaded
+
+
+async def test_stats_publish_prefill_decode_and_thermal_wait(
+    tmp_path: Path, env: ExecutionEnvironment
+) -> None:
+    """Issue #25's measurement pipeline: every reply carries prefill and decode speed plus the
+    time thermal pacing made it wait, and the model surfaces all of them in `stats`."""
+    model, _ = fake_model(tmp_path, env)
+    await model.generate(GenerateRequest.prompt("hi"))
+    assert model.stats["prefill_s"] == 0.02
+    assert model.stats["prefill_tps"] == 800.0
+    assert model.stats["tps"] == 50.0  # decode, named distinctly from prefill
+    assert model.stats["thermal_pause_s"] == 0.5
+    await model.unload()
 
 
 async def test_structured_through_mlx(tmp_path: Path, env: ExecutionEnvironment) -> None:

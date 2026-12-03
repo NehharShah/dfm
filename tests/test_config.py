@@ -30,6 +30,7 @@ SPEC_DEFAULTS = {
         "thermal_limit": "moderate",
         "seed": None,
         "reasoning": "auto",
+        "performance": "balanced",
     },
     "network": {
         "remote_inference": "deny",

@@ -7,6 +7,16 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning:
 
 ### Added
 
+- `models.performance` presets (`quiet` / `balanced` / `maximum`): what the machine is for,
+  resolved before weights load — `quiet` caps context at 16k and paces from moderate pressure,
+  `maximum` never pauses for heat, `balanced` keeps the configured values (#25).
+- Benchmark telemetry DFM can actually publish: the worker times prompt processing separately
+  and reports `prefill_s` / `prefill_tps` beside decode (`tps`) and `thermal_pause_s`, through
+  `stats`. `dfm models eval --repeat N` runs the three-task check N times and prints a
+  reproduction line (dfm/python/machine/settings) with means for decode, prefill, thermal rest,
+  peak memory and load — and fails when no run solved anything. The guide documents the rule:
+  compare only runs whose settings lines match, never a factor from different workloads (#25).
+
 - The context selection now reports what it cost: `context_selected` carries
   `budget {total, used}` beside every item's reason, path, confidence and hash (#24).
 - An evaluation over the fixture tasks compares retrieval variants with numbers — cited paths

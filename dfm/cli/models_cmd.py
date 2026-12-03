@@ -157,11 +157,15 @@ def use(
 @models_app.command("eval")
 def evaluate_model(
     model: Annotated[str, typer.Argument(help="Name or path from `dfm models`.")],
+    repeat: Annotated[
+        int,
+        typer.Option("--repeat", help="Times to run the 3-task check; means are reported (3)."),
+    ] = 3,
 ) -> None:
-    """Load a model and run DFM's three-task coding check (local, offline)."""
+    """Load a model and run DFM's three-task coding check (local, offline, reproduced)."""
     from dfm.config import DFMConfig
     from dfm.execution import ExecutionEnvironment
-    from dfm.models.mlx.evaluate import evaluate
+    from dfm.models.mlx.evaluate import evaluate, report
     from dfm.models.mlx.model import LocalModelSpec, MLXModel
 
     candidate = _find(model, _candidates())
@@ -170,14 +174,13 @@ def evaluate_model(
         raise typer.Exit(1)
     env = ExecutionEnvironment.create(Path.cwd(), DFMConfig(), session_id="models-eval")
     spec = LocalModelSpec("small", candidate.path, candidate.name, context=16384)
-    result = asyncio.run(evaluate(MLXModel(spec, env, resources=ModelResourceManager())))
+    results = [
+        asyncio.run(evaluate(MLXModel(spec, env, resources=ModelResourceManager())))
+        for _ in range(max(1, repeat))
+    ]
     env.close()
-    console.print(
-        f"{result.model}: {len(result.passed)}/{len(result.passed) + len(result.failed)} checks passed in {result.seconds}s"
-    )
-    console.print(
-        f"  passed: {', '.join(result.passed) or '-'}   failed: {', '.join(result.failed) or '-'}"
-    )
-    console.print(f"  load {result.load_s}s, {result.tokens_per_s} tok/s, peak {result.peak_gb} GB")
-    for error in result.errors:
-        console.print(f"  [yellow]{error}[/yellow]")
+    console.print(f"{results[0].model}")
+    for line in report(results):
+        console.print(line)
+    if all(r.failed and not r.passed for r in results):
+        raise typer.Exit(1)  # nothing worked, in any run: say so with the exit code

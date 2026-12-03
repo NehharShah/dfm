@@ -28,8 +28,8 @@ from dfm.models.base import Model
 from dfm.models.mlx.discovery import describe_dir
 from dfm.models.mlx.model import LocalModelSpec, MLXModel
 from dfm.models.pool import ModelPool
+from dfm.models.presets import performance_bounds
 from dfm.models.resources import Admission, ModelResourceManager
-from dfm.models.thermal import limit_level
 from dfm.observability import configure_logging, summarize
 from dfm.observability import start as start_metrics
 from dfm.observability import write as write_metrics
@@ -53,6 +53,11 @@ def _local_coders(
     small: Model | None,
 ) -> tuple[Model | None, Model | None]:
     """Configured MLX coders (lazy: nothing loads until first use). Same weights → one instance."""
+    context_cap, pacing = performance_bounds(config.models)
+
+    def bounded(ctx: int) -> int:
+        return min(ctx, context_cap) if context_cap else ctx
+
     if primary is None and config.models.primary.model:
         path = Path(config.models.primary.model).expanduser()
         primary = MLXModel(
@@ -60,8 +65,8 @@ def _local_coders(
                 "primary",
                 path,
                 path.name,
-                config.models.primary.context,
-                thermal_limit=limit_level(config.models.thermal_limit),
+                bounded(config.models.primary.context),
+                thermal_limit=pacing,
                 seed=config.models.seed,
             ),
             env,
@@ -76,8 +81,8 @@ def _local_coders(
                     "small",
                     path,
                     path.name,
-                    config.models.fallback.context,
-                    thermal_limit=limit_level(config.models.thermal_limit),
+                    bounded(config.models.fallback.context),
+                    thermal_limit=pacing,
                     seed=config.models.seed,
                 ),
                 env,

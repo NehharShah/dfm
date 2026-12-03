@@ -71,6 +71,9 @@ class ModelsSettings(_Section):
     # how hard a reasoning model thinks per agent step: auto is medium, high right after a
     # failed edit or error (the template default can be the most expensive level)
     reasoning: Literal["auto", "low", "medium", "high"] = "auto"
+    # what the machine is for right now: quiet caps context and paces from moderate pressure,
+    # balanced uses the configured values, maximum never pauses for heat (docs/guide.md)
+    performance: Literal["quiet", "balanced", "maximum"] = "balanced"
 
 
 class NetworkSettings(_Section):
