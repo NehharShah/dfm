@@ -7,6 +7,15 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning:
 
 ### Added
 
+- `dfm models calibrate <model>` and per-model harness profiles (#33): a fixed three-task
+  benchmark measures pass rate, steps, tokens, wall time and loop proneness on stated
+  hardware, and writes a local profile the loop reads — tool format (native vs JSON),
+  reasoning ceiling, thinking budget, step limit and compaction points. Profiles can only
+  tighten the shipped ceilings (clamped at write AND load, `min()` at the point of use); a
+  model that repeats itself is measured loop-prone and gets a quarter of the thinking budget
+  with reasoning capped at low. `dfm doctor` reports the profile or warns that the model runs
+  defaults. Records: ADR 0019; guide section *Calibrating a model*.
+
 - `openai_compatible`: a loopback-only provider for models served locally in OpenAI-compatible
   form (Ollama, LM Studio, llama.cpp, vLLM, mlx_lm.server) — standard library only, no SDK
   (#32). The loopback law fires three times: at configuration (every resolved address inside

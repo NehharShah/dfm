@@ -41,6 +41,7 @@ from dfm.models.base import (
     Reasoning,
     StructuredOutputError,
 )
+from dfm.models.profile import ModelProfile, load_profile
 from dfm.models.structured import structured
 from dfm.observability.metrics import metric
 from dfm.orchestration.runtime import Runtime
@@ -454,6 +455,17 @@ class AgentLoop:
         self.time_limit_s = config.limits.task_minutes * 60.0
         self.verification = config.verification
         self.full_runs = 0  # whole-suite runs after edits; the budget above bounds them
+        # a measured profile may only be below these: load clamps, min() here too (issue #33)
+        self.profile: ModelProfile | None = load_profile(
+            rt.dirs.data, str(config.models.primary.model or "")
+        )
+        if self.profile is not None:
+            self.max_steps = min(max_steps, self.profile.max_steps)
+            self.history_chars = self.profile.compaction_chars
+            self.history_keep_chars = self.profile.compaction_keep
+        else:
+            self.history_chars = HISTORY_CHARS
+            self.history_keep_chars = HISTORY_KEEP_CHARS
         self.started = time.monotonic()  # reset when a task starts
         self.compacted: list[str] = []  # one line per step that left the verbatim history
         self.repair_budget = repair_budget
@@ -869,13 +881,26 @@ class AgentLoop:
         )
         return (*tools, call_tool)
 
+    def _thinking_budget(self, level: str) -> int:
+        """Profile-aware (tighten-only on top of the load-time clamp)."""
+        default = THINKING_BUDGET.get(level, THINKING_BUDGET["medium"])
+        if self.profile is None:
+            return default
+        return min(default, int(self.profile.thinking.get(level, default)))
+
+    def _json_only(self) -> bool:
+        """The profile measured this model better without native tool calls (issue #33)."""
+        return self.profile is not None and self.profile.tool_format == "json"
+
     def _compact_history(self) -> None:
         """Past HISTORY_CHARS, fold the oldest steps into one line each. Unlike a sliding window
         this keeps every step's gist, and the history changes only at a compaction, so the
         runtime's prefix cache keeps matching between compactions."""
-        if sum(len(h) for h in self.history) <= HISTORY_CHARS:
+        limit = getattr(self, "history_chars", HISTORY_CHARS)
+        keep = getattr(self, "history_keep_chars", HISTORY_KEEP_CHARS)
+        if sum(len(h) for h in self.history) <= limit:
             return
-        while self.history and sum(len(h) for h in self.history) > HISTORY_KEEP_CHARS:
+        while self.history and sum(len(h) for h in self.history) > keep:
             oldest = self.history.pop(0)
             lines = oldest.splitlines()
             # the fold keeps the step's title AND the first line of what happened — an approval
@@ -968,6 +993,9 @@ class AgentLoop:
             level = "high" if self.struggling else "medium"
         else:
             level = self.reasoning
+        if self.profile is not None and self.profile.reasoning != "auto":
+            ladder = ("low", "medium", "high")
+            level = ladder[min(ladder.index(level), ladder.index(self.profile.reasoning))]  # type: ignore[assignment]
         self.rt.event("model_started", model=self.coder.name, step=step, reasoning=level)
         started = time.monotonic()
         action = await structured(
@@ -978,8 +1006,8 @@ class AgentLoop:
                 purpose="code",
                 timeout_s=300,
                 reasoning=level,
-                thinking_budget=THINKING_BUDGET[level],
-                tools=tools,
+                thinking_budget=self._thinking_budget(str(level)),
+                tools=None if self._json_only() else tools,
             ),
             AgentAction,
         )
