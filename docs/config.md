@@ -18,6 +18,7 @@ Network rules are `allow`, `ask` or `deny`; `ask` with no interactive terminal m
 | `integrations.reflex.session_export` | bool | `True` |  |
 | `integrations.reflex.use_skills` | bool | `True` |  |
 | `integrations.reflex.use_handbook` | bool | `True` |  |
+| `integrations.lsp.enabled` | bool | `True` | Diagnostics and symbols from the repository's language server, when it is installed. No server (or one that fails) changes nothing but the context source list. |
 | `models.apple.enabled` | bool | `True` |  |
 | `models.apple.remote` | bool | `False` |  |
 | `models.primary.provider` | one of `mlx` | `"mlx"` | Only local providers exist. A hosted provider name is a validation error, not a fallback. |

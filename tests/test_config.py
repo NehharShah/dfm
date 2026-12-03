@@ -21,6 +21,7 @@ SPEC_DEFAULTS = {
             "use_skills": True,
             "use_handbook": True,
         },
+        "lsp": {"enabled": True},
     },
     "models": {
         "apple": {"enabled": True, "remote": False},
@@ -238,6 +239,7 @@ def test_repo_cannot_undo_what_the_user_tightened(
         "[network]\ngopher = 'deny'",  # unknown keys are reported as such
         "[limits]\ntask_minutes = 100000",  # above the model's ceiling: invalid, not a tighten
         "[verification]\ninner_scope = 'full'",  # the check strategy is the user's alone
+        "[integrations.lsp]\nenabled = false",  # integrations are the user's alone to turn off
     ],
 )
 def test_repo_cannot_set_anything_else(env: dict[str, str], repo: Path, toml: str) -> None:

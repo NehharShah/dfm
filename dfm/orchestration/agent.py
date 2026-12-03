@@ -27,6 +27,8 @@ from typing import Any, Literal, cast
 from pydantic import BaseModel, Field, field_validator
 
 from dfm.context import ContextEngine, Task, TokenBudget
+from dfm.integrations.repokg import dependencies as kg_dependencies
+from dfm.integrations.repokg import module_for, reverse_dependencies
 from dfm.integrations.repokg.structure import roles_from_canon, structural_diff
 from dfm.models.base import (
     ContextLimitExceeded,
@@ -363,6 +365,30 @@ def _focus_paths(report: TestReport | None) -> list[str]:
         return []
     paths = [f.file for f in report.failed if f.file]
     return list(dict.fromkeys(p for p in paths if p and not p.startswith("/")))
+
+
+_LSP_FOCUS_CAP = 8
+_LSP_FILES_PER_MODULE = 40
+_LSP_SKIP_DIRS = {".git", ".dfm", "node_modules", ".venv", "venv", "target", "__pycache__"}
+
+
+def _module_files(root: Path, module: str, extensions: tuple[str, ...]) -> list[str]:
+    """Files under a RepoKG module worth asking diagnostics about, capped (a module in a
+    repository with a populated target/ must not turn context building into a walk)."""
+    base = (root / module) if module and module != "." else root
+    if not base.is_dir():
+        return []
+    out: list[str] = []
+    for path in sorted(base.rglob("*")):
+        if len(out) >= _LSP_FILES_PER_MODULE:
+            break
+        if not path.is_file() or path.suffix not in extensions:
+            continue
+        rel = path.relative_to(root)
+        if any(part in _LSP_SKIP_DIRS for part in rel.parts):
+            continue
+        out.append(rel.as_posix())
+    return out
 
 
 class AgentLoop:
@@ -746,6 +772,8 @@ class AgentLoop:
         self.adapter = select_adapter(self.rt.repo, canon)
         if self.adapter is not None:
             self.commands = self.adapter.commands(self.rt.repo, canon)
+        # the repository's language server (may be none; the provider then never starts one)
+        self.rt.lsp.bind(self.adapter.lsp_server() if self.adapter is not None else None)
         self.rt.event("repocanon_loaded", state=self.intel.freshness.get("RepoCanon"))
         self.rt.event("repokg_loaded", state=self.intel.freshness.get("RepoKG"))
         baseline = await self.run_tests()
@@ -765,6 +793,33 @@ class AgentLoop:
             Stage.ANALYSIS, state={"baseline": baseline.summary() if baseline else None}
         )
         return None
+
+    def _lsp_focus(self) -> list[str]:
+        """Where diagnostics could explain this step: every changed file and the failures, plus
+        (with RepoKG) the modules the failing tests exercise — what they import — and the modules
+        that import what the user changed — the code an edit can break. Files only, capped; with
+        no graph or no adapter the step's own focus is what it gets."""
+        focus = list(dict.fromkeys([*sorted(self.fs.modified), *_focus_paths(self.last_report)]))
+        if (
+            self.rt.lsp.spec is None  # expansion exists to feed diagnostics: no server, no walk
+            or self.adapter is None
+            or self.intel is None
+            or self.intel.graph is None
+        ):
+            return focus[:_LSP_FOCUS_CAP]
+        kg = self.intel.graph
+        extensions = self.adapter.extensions
+        modules: set[str] = set()
+        for rel in self.fs.modified:
+            owner = module_for(kg, rel)
+            if owner is not None:
+                modules.update(reverse_dependencies(kg, owner))
+        for rel in _focus_paths(self.last_report):
+            owner = module_for(kg, rel)
+            if owner is not None:
+                modules.update(kg_dependencies(kg, owner))
+        expanded = [f for m in sorted(modules) for f in _module_files(self.rt.repo, m, extensions)]
+        return list(dict.fromkeys([*focus, *expanded]))[:_LSP_FOCUS_CAP]
 
     def _context(self, request: str) -> list[ContextItem]:
         failures: list[ContextItem] = []
@@ -825,9 +880,11 @@ class AgentLoop:
             raise ModelError(
                 "no coding model available (run `dfm setup` to configure a local MLX coder)"
             )
-        extra = [self.rt.reflex.collector(self.rt.repo)] if self.rt.reflex.enabled else []
+        extra = [self.rt.lsp.collector()]
+        if self.rt.reflex.enabled:
+            extra.append(self.rt.reflex.collector(self.rt.repo))
         engine = ContextEngine(self.rt.env, self.intel, extra=extra)
-        focus = list(dict.fromkeys([*_focus_paths(self.last_report), *sorted(self.fs.modified)]))
+        focus = self._lsp_focus()
         bundle = await engine.build(
             Task(request, failures=self._context(request), focus_paths=focus),
             TokenBudget(context_tokens),
@@ -921,6 +978,7 @@ class AgentLoop:
                 return f"refused: this edit {why}. Fix the cause of the failure instead."
             await self.fs.create_file(action.path, action.content)
             self.rt.graph.mark_stale(self.rt.repo)
+            self.rt.lsp.invalidate(action.path)
             self.checkpointer.save(Stage.EDIT, state={"action": "create", "path": action.path})
             return f"created {action.path}"
         if a == "patch":
@@ -940,6 +998,7 @@ class AgentLoop:
                     f"\nClosest current text:\n{near}" if near else ""
                 )
             self.rt.graph.mark_stale(self.rt.repo)
+            self.rt.lsp.invalidate(action.path)
             self.checkpointer.save(Stage.EDIT, state={"action": "patch", "path": action.path})
             notes = f" ({'; '.join(result.notes)})" if result.notes else ""
             return f"patched {action.path}{notes}"

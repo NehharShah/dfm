@@ -38,6 +38,7 @@ def loc(uri, line, col):
     return {"uri": uri, "range": {"start": {"line": line, "character": col}, "end": {"line": line, "character": col + 3}}}
 
 CRASH = "--crash" in sys.argv
+ROOT = ""
 # --status=N: like rust-analyzer, report not quiescent, answer empty, go quiescent after N s
 STATUS = next((float(a.split("=")[1]) for a in sys.argv if a.startswith("--status=")), None)
 # --content-modified: drop the first definition request with ContentModified (-32801)
@@ -52,8 +53,9 @@ while True:
     method, mid = msg.get("method"), msg.get("id")
     params = msg.get("params") or {}
     if method == "initialize":
+        ROOT = params.get("rootUri", "")
         send({"jsonrpc": "2.0", "id": 900, "method": "workspace/configuration", "params": {"items": [{}]}})
-        send({"jsonrpc": "2.0", "id": mid, "result": {"capabilities": {"definitionProvider": True}}})
+        send({"jsonrpc": "2.0", "id": mid, "result": {"capabilities": {"definitionProvider": True, "workspaceSymbolProvider": True}}})
     elif method == "textDocument/didOpen":
         uri = params["textDocument"]["uri"]
         send({"jsonrpc": "2.0", "method": "textDocument/publishDiagnostics", "params": {"uri": uri, "diagnostics": [
@@ -79,6 +81,15 @@ while True:
     elif method == "textDocument/documentSymbol":
         r = {"start": {"line": 0, "character": 0}, "end": {"line": 1, "character": 0}}
         send({"jsonrpc": "2.0", "id": mid, "result": [{"name": "add", "kind": 12, "range": r, "selectionRange": r, "children": []}]})
+    elif method == "textDocument/didChange":
+        v = params["textDocument"].get("version", 0)
+        send({"jsonrpc": "2.0", "method": "textDocument/publishDiagnostics", "params": {"uri": params["textDocument"]["uri"], "diagnostics": [
+            {"range": {"start": {"line": 0, "character": 0}, "end": {"line": 0, "character": 4}}, "severity": 1, "message": f"after edit v{v}", "code": "E2"}]}})
+    elif method == "workspace/symbol":
+        q = params.get("query", "")
+        send({"jsonrpc": "2.0", "id": mid, "result": [
+            {"name": q + "_first", "kind": 12, "location": {"uri": ROOT + "/calc.py", "range": {"start": {"line": 2, "character": 0}, "end": {"line": 2, "character": 2}}}},
+            {"name": q + "_second", "kind": 5, "location": {"uri": ROOT + "/helper.py", "range": {"start": {"line": 0, "character": 0}, "end": {"line": 0, "character": 3}}}}]})
     elif method == "textDocument/rename":
         uri = params["textDocument"]["uri"]
         send({"jsonrpc": "2.0", "id": mid, "result": {"changes": {uri: [{"range": loc(uri, 0, 4)["range"], "newText": params["newName"]}]}}})
@@ -125,7 +136,12 @@ def fake_spec(tmp_path: Path, *extra: str, reports_status: bool = False) -> LspS
 
 async def test_operations_against_fake_server(env: ExecutionEnvironment, tmp_path: Path) -> None:
     async with LspClient(fake_spec(tmp_path), env) as client:
-        assert client.capabilities == {"definitionProvider": True}
+        assert client.capabilities == {"definitionProvider": True, "workspaceSymbolProvider": True}
+        # before anything else re-sends the file: the push after the initial didOpen
+        diags = await client.diagnostics("calc.py", wait=5)
+        assert [(d.line, d.column, d.message, d.code) for d in diags] == [
+            (2, 5, "bad return", "E1")
+        ]
         definition = await client.definition("calc.py", 6, 5)
         assert [str(d) for d in definition] == ["calc.py:1:5"]
         refs = await client.references("calc.py", 1, 5)
@@ -136,10 +152,7 @@ async def test_operations_against_fake_server(env: ExecutionEnvironment, tmp_pat
         preview = await client.rename_preview("calc.py", 1, 5, "plus")
         assert preview.files == ["calc.py"] and preview.edits["calc.py"][0][1] == "plus"
         assert (env.repo_root / "calc.py").read_text().startswith("def add")  # preview only
-        diags = await client.diagnostics("calc.py", wait=5)
-        assert [(d.line, d.column, d.message, d.code) for d in diags] == [
-            (2, 5, "bad return", "E1")
-        ]
+        await client.diagnostics("calc.py", wait=1)  # later opens re-publish (didChange)
         with pytest.raises(LspError, match="not supported"):
             await client.implementation("calc.py", 1, 5)
 

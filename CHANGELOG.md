@@ -7,6 +7,14 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning:
 
 ### Added
 
+- Language-server context, wired end to end (#22): the repository adapter's server (one per
+  runtime, sandboxed, no network) contributes diagnostics for the failing and changed files
+  — plus the RepoKG modules those files exercise or can break — and workspace symbols the
+  request names, each cited as `path:line`, as provenance-tagged `lsp` context items.
+  Results cache against the file's hash and die on the next edit; two failed attempts or a
+  missing binary leave the context exactly as it was, saying why. `[integrations]` `lsp`
+  `enabled` turns it off (`+lsp` in benchmarks for the comparison).
+
 - Between edits DFM now runs only what an edit could have broken: the failing test it is
   repairing while one is red, or a type/compile check while the suite is green — the whole
   suite runs at the baseline and again at final verification. `[verification]` controls it
