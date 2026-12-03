@@ -7,6 +7,20 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning:
 
 ### Added
 
+- The context selection now reports what it cost: `context_selected` carries
+  `budget {total, used}` beside every item's reason, path, confidence and hash (#24).
+- An evaluation over the fixture tasks compares retrieval variants with numbers — cited paths
+  must exist (none ever do not), tokens rise from 52 (no knowledge sources) to 54 (RepoCanon) to
+  74 (full stack), and the freshness states name each source's status (`tests/test_context_retrieval_eval.py`,
+  run with `-s` for the table). Acceptance also covers compaction: a folded step keeps its
+  outcome line (refusals survive), and planted README instructions stay inside the data block
+  with their markup neutralized (#24).
+
+### Changed
+
+- Compaction keeps each folded step's first outcome line alongside its title, instead of the
+  title alone, so long tasks cannot forget a refusal or an approval direction (#24).
+
 - Language-server context, wired end to end (#22): the repository adapter's server (one per
   runtime, sandboxed, no network) contributes diagnostics for the failing and changed files
   — plus the RepoKG modules those files exercise or can break — and workspace symbols the

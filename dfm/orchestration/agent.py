@@ -839,7 +839,12 @@ class AgentLoop:
             return
         while self.history and sum(len(h) for h in self.history) > HISTORY_KEEP_CHARS:
             oldest = self.history.pop(0)
-            self.compacted.append("- " + oldest.splitlines()[0][:200])
+            lines = oldest.splitlines()
+            # the fold keeps the step's title AND the first line of what happened — an approval
+            # direction, a refusal, "exit 1" — the decisions an instruction can hinge on
+            title = lines[0][:200]
+            outcome = lines[1].strip()[:160] if len(lines) > 1 else ""
+            self.compacted.append("- " + (f"{title} | {outcome}" if outcome else title))
 
     async def _next_action(
         self,
@@ -889,7 +894,11 @@ class AgentLoop:
             Task(request, failures=self._context(request), focus_paths=focus),
             TokenBudget(context_tokens),
         )
-        self.rt.event("context_selected", items=bundle.provenance())
+        self.rt.event(
+            "context_selected",
+            items=bundle.provenance(),
+            budget={"total": bundle.budget, "used": bundle.tokens},
+        )
         commands = ""
         if self.commands is not None:
             commands = f"Test command: {self.commands.test}\nCheck command: {self.commands.check}\n"

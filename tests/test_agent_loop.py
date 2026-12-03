@@ -342,11 +342,12 @@ def test_compaction_keeps_one_line_per_old_step() -> None:
     from dfm.orchestration.agent import HISTORY_CHARS, HISTORY_KEEP_CHARS, AgentLoop
 
     loop = AgentLoop.__new__(AgentLoop)
-    loop.history = [f"Step {i}: read (look)\n" + "x" * 2000 for i in range(1, 12)]
+    loop.history = [f"Step {i}: read (look)\noutcome {i}\n" + "x" * 2000 for i in range(1, 12)]
     loop.compacted = []
     loop._compact_history()  # pyright: ignore[reportPrivateUsage]
     assert sum(len(h) for h in loop.history) <= HISTORY_KEEP_CHARS < HISTORY_CHARS
-    assert loop.compacted[0] == "- Step 1: read (look)"  # the gist stays, the body goes
+    # the step's title AND its first outcome line survive; the body goes
+    assert loop.compacted[0] == "- Step 1: read (look) | outcome 1"
     assert len(loop.compacted) + len(loop.history) == 11
     before = list(loop.history)
     loop._compact_history()  # pyright: ignore[reportPrivateUsage]

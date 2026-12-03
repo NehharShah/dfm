@@ -256,6 +256,24 @@ and each is deliberate:
 - A compound command gets network access only if every part of it was approved for a network
   category; `git fetch && sed …` runs offline.
 
+### Context, provenance and freshness
+
+Every message the model sees is assembled the same way, in this order of priority
+(`dfm/provenance`): your own references (1), current failures (2), the uncommitted diff (3),
+RepoKG neighbourhood (4), RepoCanon facts (5), Reflex history (6, marked historical), language
+server diagnostics and symbols (7), test results (8), file neighbours (9), the README (10).
+Items fit a token budget with per-source caps; the whole selection — source, reason, path,
+line range, confidence, estimated tokens, content hash — is written to the session trace on
+`context_selected`, together with `budget {"total": …, "used": …}`, so it is always visible
+why an item was included and what it cost.
+
+Freshness is keyed to the worktree: RepoCanon re-analyses when a structural file or the layout
+changes, RepoKG when HEAD or a dirty file changes, and edited files invalidate what the
+diff shows in the very next build. When the session grows past the history limit, the oldest
+steps fold to one line each — the step's title *and* the first line of what happened (so a
+refusal or an approval direction keeps its wording) — while the task, the commands and the
+rules of conduct never move.
+
 ## Offline behaviour
 
 Offline, DFM can analyze repositories, route with Apple FM, code with the local model, build and
