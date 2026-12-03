@@ -35,6 +35,7 @@ from dfm.models.base import (
     ModelUnavailable,
     merged_instructions,
 )
+from dfm.models.daemon import ATTACH_TIMEOUT, DaemonClient, socket_looks_ours
 from dfm.models.mlx.discovery import describe_dir
 from dfm.models.mlx.text import final_text, named_call_action, tag_action, tool_call_as_action
 from dfm.models.structured import first_json_object
@@ -102,6 +103,32 @@ def _schema_instructions(schema: dict[str, Any]) -> str:
     )
 
 
+async def spawn_worker(
+    env: ExecutionEnvironment, *, python: str, sandbox: bool, kv_dir: Path
+) -> asyncio.subprocess.Process:
+    """The MLX worker process (one per model): offline, sandboxed, its own KV directory.
+    Shared by a resident MLXModel and the one-daemon supervisor (`dfm/models/daemon.py`)."""
+    child = env.child_env()
+    child["HF_HUB_OFFLINE"] = "1"
+    child["TRANSFORMERS_OFFLINE"] = "1"
+    child["PYTHONPATH"] = str(Path(__file__).resolve().parents[3])
+    argv = [python, "-m", "dfm.models.mlx.worker"]
+    if sandbox:
+        # the worker alone may write the persisted KV cache; repository code may not
+        profile = build_profile(env, network=False, extra_write=[kv_dir])
+        argv = [SANDBOX_EXEC, "-p", profile.text, *argv]
+    return await asyncio.create_subprocess_exec(
+        *argv,
+        stdin=asyncio.subprocess.PIPE,
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.DEVNULL,
+        env=child,
+        cwd=env.tmp,
+        start_new_session=True,
+        limit=64 * 1024 * 1024,
+    )
+
+
 class MLXModel:
     def __init__(
         self,
@@ -112,6 +139,8 @@ class MLXModel:
         python: str = sys.executable,
         sandbox: bool = True,
         resources: ModelResourceManager | None = None,
+        daemon_mode: Literal["off", "attach", "managed"] = "off",
+        daemon_socket: Path | None = None,
     ) -> None:
         self.spec = spec
         self.name = spec.model_name
@@ -131,9 +160,19 @@ class MLXModel:
         self.on_admission: Callable[[str, Admission], None] | None = None
         self.thermal = monitor()
         self.native_tools = False  # learned at load: the chat template takes tool definitions
+        # a resident model shared by this machine's sessions (issue #35): `attach` uses a
+        # running daemon when one is there, `managed` also starts one, `off` (default) is
+        # today's one-worker-per-session behavior — attach or spawn failures always degrade
+        self.daemon_mode = daemon_mode
+        self.daemon_socket = daemon_socket
+        self._dclient: DaemonClient | None = None
+        self._daemon_spawned = False
+        self._daemon_warned = False
 
     @property
     def loaded(self) -> bool:
+        if self._attached() is not None:
+            return self._loaded
         return self._loaded and self._proc is not None and self._proc.returncode is None
 
     def _kv_dir(self) -> Path:
@@ -141,29 +180,138 @@ class MLXModel:
         the parent, but denied to repository code by the sandbox (`dfm_private_paths`)."""
         return cache_home(self.env.source_env) / "kv"
 
+    # ---------------------------------------------------------------- shared resident daemon
+
+    def _attached(self) -> DaemonClient | None:
+        """The live daemon connection, or None (no daemon in play, or it went away)."""
+        client = self._dclient
+        if client is None or client.closed or client.writer_closing():
+            return None
+        return client
+
+    async def _daemon(self) -> DaemonClient | None:
+        """A daemon connection if one exists or should exist; never an error where a worker
+        would have worked (degrade, never require: today's behavior is the fallback)."""
+        if self.daemon_mode == "off" or self.daemon_socket is None:
+            return None
+        client = self._attached()
+        if client is not None:
+            return client
+        self._dclient = None  # dropped connection: the next call re-attaches or respawns
+        path = self.daemon_socket
+        if self.daemon_mode == "managed" and not socket_looks_ours(path):
+            await self._spawn_daemon()
+        if not socket_looks_ours(path):
+            self._warn_once(
+                f"{self.name}: no resident model daemon at {path} "
+                "(attach) — using this session's own worker"
+            )
+            return None
+        try:
+            client = DaemonClient(path)
+            await client.connect()
+        except (OSError, ModelUnavailable):
+            self._warn_once(f"{self.name}: daemon socket at {path} refused the connection")
+            return None
+        self._dclient = client
+        return client
+
+    def _warn_once(self, message: str) -> None:
+        if not self._daemon_warned:
+            self._daemon_warned = True
+            print(f"dfm: {message}", file=sys.stderr)
+
+    async def _spawn_daemon(self) -> None:
+        """Start at most one `dfm models daemon` for this session's model (managed mode).
+        A competing session's spawn simply loses the race and attaches to the winner's."""
+        if self._daemon_spawned or self.daemon_socket is None:
+            return
+        self._daemon_spawned = True
+        path = self.daemon_socket
+        argv = [
+            self.python,
+            "-m",
+            "dfm.models.daemon",
+            "serve",
+            "--socket",
+            str(path),
+            "--model",
+            str(self.spec.path),
+        ]
+        if not self.sandbox:
+            argv.append("--no-sandbox")
+        with contextlib.suppress(OSError):
+            await self._launch_daemon_process(argv)
+        deadline = time.monotonic() + ATTACH_TIMEOUT
+        while time.monotonic() < deadline and not socket_looks_ours(path):
+            await asyncio.sleep(0.2)
+
+    async def _launch_daemon_process(self, argv: list[str]) -> None:
+        """Detached `daemon serve` child. A seam for tests; the one real spawn path."""
+        env = self.env.child_env()
+        env["PYTHONPATH"] = str(Path(__file__).resolve().parents[3])
+        await asyncio.create_subprocess_exec(
+            *argv,
+            stdin=asyncio.subprocess.DEVNULL,
+            stdout=asyncio.subprocess.DEVNULL,
+            stderr=asyncio.subprocess.DEVNULL,
+            env=env,
+            cwd=self.env.tmp,
+            start_new_session=True,
+        )
+
+    async def _call_via_daemon(
+        self, client: DaemonClient, op: str, timeout: float, on_chunk: Any, **params: Any
+    ) -> dict[str, Any]:
+        ident = client.allocate()
+        chunk_handler: Callable[[dict[str, Any]], Any] | None = None
+        if on_chunk is not None:
+
+            async def forward(message: dict[str, Any]) -> None:
+                await on_chunk(str(message.get("chunk", "")))
+
+            chunk_handler = forward
+        try:
+            reply = await client.request(
+                {"op": op, **params}, mine_id=ident, timeout=timeout, on_chunk=chunk_handler
+            )
+        except ModelTimeout as exc:
+            with contextlib.suppress(OSError, ModelError):
+                await client.send({"op": "cancel", "target": ident})
+            raise ModelTimeout(f"{self.name}: {op} took longer than {timeout}s") from exc
+        except asyncio.CancelledError:
+            # Ctrl-C or a consumer that stopped: free the shared worker's compute too
+            with contextlib.suppress(OSError, ModelError):
+                await client.send({"op": "cancel", "target": ident})
+            raise
+        self._raise_reply(reply)
+        return reply
+
+    def _raise_reply(self, reply: dict[str, Any]) -> None:
+        if reply.get("ok", False):
+            return
+        kind = reply.get("kind")
+        error = str(reply.get("error", "worker error"))
+        if kind == "context":
+            raise ContextLimitExceeded(error)
+        if kind in {"oom", "missing", "not_loaded"}:
+            raise ModelUnavailable(error)
+        raise ModelError(error)
+
+    async def _drop_daemon(self) -> None:
+        """Let go of the shared daemon (it and the model survive), e.g. at session unload."""
+        client, self._dclient = self._dclient, None
+        if client is not None:
+            with contextlib.suppress(Exception):
+                await client.close()
+
     # ---------------------------------------------------------------- worker process
 
     async def _start(self) -> asyncio.subprocess.Process:
         if self._proc is not None and self._proc.returncode is None:
             return self._proc
-        env = self.env.child_env()
-        env["HF_HUB_OFFLINE"] = "1"
-        env["TRANSFORMERS_OFFLINE"] = "1"
-        env["PYTHONPATH"] = str(Path(__file__).resolve().parents[3])
-        argv = [self.python, "-m", "dfm.models.mlx.worker"]
-        if self.sandbox:
-            # the worker alone may write the persisted KV cache; repository code may not
-            profile = build_profile(self.env, network=False, extra_write=[self._kv_dir()])
-            argv = [SANDBOX_EXEC, "-p", profile.text, *argv]
-        self._proc = await asyncio.create_subprocess_exec(
-            *argv,
-            stdin=asyncio.subprocess.PIPE,
-            stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.DEVNULL,
-            env=env,
-            cwd=self.env.tmp,
-            start_new_session=True,
-            limit=64 * 1024 * 1024,
+        self._proc = await spawn_worker(
+            self.env, python=self.python, sandbox=self.sandbox, kv_dir=self._kv_dir()
         )
         self._loaded = False
         return self._proc
@@ -218,6 +366,9 @@ class MLXModel:
     async def _call(
         self, op: str, timeout: float, on_chunk: Any = None, **params: Any
     ) -> dict[str, Any]:
+        client = await self._daemon()
+        if client is not None:
+            return await self._call_via_daemon(client, op, timeout, on_chunk, **params)
         proc = await self._start()
         if proc.stdin is None or proc.stdout is None:
             raise ModelUnavailable("worker pipes missing")
@@ -240,17 +391,11 @@ class MLXModel:
             # generating too, or it burns the GPU to max_tokens and the next request queues
             await asyncio.shield(self._interrupt(proc, request_id))
             raise
-        if not reply.get("ok", False):
-            kind = reply.get("kind")
-            error = str(reply.get("error", "worker error"))
-            if kind == "context":
-                raise ContextLimitExceeded(error)
-            if kind in {"oom", "missing", "not_loaded"}:
-                raise ModelUnavailable(error)
-            raise ModelError(error)
+        self._raise_reply(reply)
         return reply
 
     async def _kill(self) -> None:
+        await self._drop_daemon()
         proc = self._proc
         self._proc = None
         self._loaded = False
@@ -266,7 +411,17 @@ class MLXModel:
             return
         if not self.spec.path.is_dir():
             raise ModelUnavailable(f"{self.name}: model directory not found: {self.spec.path}")
-        if self.resources is not None:
+        resident = self._attached() is not None
+        if self.resources is not None and resident:
+            # the weights are already committed by whoever loaded the daemon first: a free-RAM
+            # check here would deny a model this machine is demonstrably already running
+            self.stats["admission"] = "resident-daemon"
+            if self.on_admission is not None:
+                self.on_admission(
+                    self.name,
+                    Admission("ok", self.spec.context, 0.0, 0.0, "resident-daemon"),
+                )
+        elif self.resources is not None:
             candidate = describe_dir(self.spec.path, self.spec.name or None)
             if candidate is not None:
                 admission = await asyncio.to_thread(
@@ -288,6 +443,11 @@ class MLXModel:
         self._schedule_idle_unload()
 
     async def unload(self) -> None:
+        self._loaded = False
+        if self._attached() is not None:
+            # the daemon keeps serving every other session: this one just lets go
+            await self._drop_daemon()
+            return
         if self._proc is not None and self._proc.returncode is None:
             with contextlib.suppress(ModelError, OSError):
                 await self._call("unload", timeout=30, exit=True)

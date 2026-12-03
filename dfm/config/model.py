@@ -105,6 +105,9 @@ class ModelsSettings(_Section):
     # what the machine is for right now: quiet caps context and paces from moderate pressure,
     # balanced uses the configured values, maximum never pauses for heat (docs/guide.md)
     performance: Literal["quiet", "balanced", "maximum"] = "balanced"
+    # a resident model shared over a local Unix socket by this machine's sessions: off keeps
+    # one worker-per-session, attach uses a running daemon only, managed also starts one
+    daemon: Literal["off", "attach", "managed"] = "off"
 
     @field_validator("primary", "fallback")
     @classmethod

@@ -1,4 +1,4 @@
-"""Threat-model regression suite: every threat T1-T17 in docs/threat-model.md.
+"""Threat-model regression suite: every threat T1-T18 in docs/threat-model.md.
 
 The planted content is placeholder text and fake secret values. The assertions are about
 DFM's controls: what each model request contained, which actions were refused, what the
@@ -418,3 +418,34 @@ def test_t17_loopback_endpoints_never_leave_127(
     loaded = load_config(repo, env={"HOME": str(home)})
     assert loaded.config.models.primary.base_url == ""  # refused like every models.* key
     assert any("cannot choose models" in warning for warning in loaded.warnings), loaded.warnings
+
+
+async def test_t18_local_socket_access_never_reaches_another_session(tmp_path: Path) -> None:
+    """The resident model daemon (ADR 0021): 0600 owner-only sockets and per-connection
+    routing, so another local principal or a sibling session hears nothing. The full
+    evidence (byte-level streams, cancel maps, busy bounds) sits with the daemon suite."""
+    import stat
+
+    from dfm.models.base import ModelUnavailable
+    from dfm.models.daemon import DaemonClient, socket_looks_ours
+    from tests.test_daemon import boot, halt
+
+    h = await boot(tmp_path)
+    try:
+        assert stat.S_IMODE(h.sock.stat().st_mode) == 0o600  # owner-only from birth
+        assert socket_looks_ours(h.sock)
+        a, b = DaemonClient(h.sock), DaemonClient(h.sock)
+        await a.connect()
+        await b.connect()
+        ra = await a.request({"op": "generate", "prompt": "one-session-secret"})
+        rb = await b.request({"op": "generate", "prompt": "two-session-secret"})
+        assert "one-session-secret" in ra["text"]
+        assert "two-session-secret" not in ra["text"]
+        assert "two-session-secret" in rb["text"]
+        assert "one-session-secret" not in rb["text"]
+        h.sock.chmod(0o666)  # widened by someone: no longer ours by our own rules
+        assert not socket_looks_ours(h.sock)
+        with pytest.raises(ModelUnavailable, match="owner-only"):
+            await DaemonClient(h.sock).connect()
+    finally:
+        await halt(h)

@@ -7,6 +7,14 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning:
 
 ### Added
 
+- A resident model daemon: `models.daemon = "managed" | "attach" | "off"` shares one loaded
+  primary model across a machine's parallel sessions over a private Unix socket (0600,
+  owner-checked, no network listener). Per-connection id routing keeps prompts and replies
+  isolated, generations queue in arrival order with an honest `busy` past the bound, loads
+  coalesce onto one shared KV, a session's cancel frees the shared worker within a token, and
+  daemon death degrades to today's own-worker behavior with re-attach after return. Threat
+  T18, ADR 0021 (#35; two-session peak memory remains to be measured with real weights).
+
 - Headless one-shot: `dfm -p "<request>" [--json] [--bare]` streams the session trace as
   versioned JSON lines (the file's own redacted records, header first), branches on a stable
   exit table shared with `dfm implement` (0 verified / 1 partial / 3 unverified / 4 blocked
