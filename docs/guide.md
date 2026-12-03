@@ -57,6 +57,31 @@ refuses to load and reports the memory available ([troubleshooting](troubleshoot
 
 You are responsible for complying with the license of each model you download.
 
+## Controlled measurements
+
+Before anything else, choose what the machine is for — `models.performance` (default
+`balanced`):
+
+| preset | context | thermal pacing | for |
+|---|---|---|---|
+| `quiet` | capped at 16k | starts at moderate pressure | you are on a call; the laptop stays cool |
+| `balanced` | as configured | `models.thermal_limit` | everyday work |
+| `maximum` | as configured | never pauses for heat | a measured run where heat is acceptable |
+
+To publish a number, run the three-task check repeatedly and read the report it prints:
+
+```bash
+dfm models eval <model> --repeat 3
+```
+
+The report opens with the reproduction line (dfm version, Python, machine, fixed settings),
+then per-run checks and the means: **decode tok/s** (text coming out), **prefill tok/s** (prompt
+processing, measured separately), **thermal rest** (seconds the worker waited for heat), peak
+memory and load time. Compare two of these only when their settings lines match exactly, and
+never quote a factor-of-two difference from different workloads or repeat counts — the line
+above each number is the comparison, or it is not one. Task-level numbers (a whole repository
+request) are a different instrument: `dfm benchmark --save-baseline …` (above).
+
 ## Daily use
 
 ### Interactive session

@@ -454,7 +454,10 @@ class Worker:
         started = time.monotonic()
         request_id = req.get("id")
         self.cancelled.discard(request_id)  # a cancel for an earlier request with the same id
+        prefill_started = time.monotonic()
         cache, ready, reused = self._cache_for(messages, tokens, context_limit)
+        prefill_s = time.monotonic() - prefill_started
+        prefill_tokens = max(0, ready - reused)
         # from here on the restored snapshot has been used in anger: a later failure is not its
         # fault only if this request completes
         rested = 0.0
@@ -536,6 +539,8 @@ class Worker:
             "prompt_tokens": len(tokens),
             "cached_tokens": reused,  # prefill skipped thanks to an earlier request
             "generation_tokens": generated,
+            "prefill_s": round(prefill_s, 3),
+            "prefill_tps": round(prefill_tokens / max(1e-6, prefill_s), 1),
             "generation_tps": round(
                 (generated - 1) / max(1e-6, time.monotonic() - first_token_at - rested), 1
             )

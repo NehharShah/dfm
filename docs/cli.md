@@ -414,7 +414,7 @@ Usage: dfm models [OPTIONS] COMMAND [ARGS]...
 ╭─ Commands ───────────────────────────────────────────────────────────────────────────────────────╮
 │ recommend  Pick dfm-primary (largest that fits) and dfm-small for this machine.                  │
 │ use        Choose which local model DFM uses for a role.                                         │
-│ eval       Load a model and run DFM's three-task coding check (local, offline).                  │
+│ eval       Load a model and run DFM's three-task coding check (local, offline, reproduced).      │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
 ```
 
@@ -423,13 +423,14 @@ Usage: dfm models [OPTIONS] COMMAND [ARGS]...
 ```text
 Usage: dfm models eval [OPTIONS] {model}
 
- Load a model and run DFM's three-task coding check (local, offline).
+ Load a model and run DFM's three-task coding check (local, offline, reproduced).
 
 ╭─ Arguments ──────────────────────────────────────────────────────────────────────────────────────╮
 │ *    model      <str>  Name or path from `dfm models`. [required]                                │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
 ╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
-│ --help          Show this message and exit.                                                      │
+│ --repeat        <int>  Times to run the 3-task check; means are reported (3). [default: 3]       │
+│ --help                 Show this message and exit.                                               │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
 ```
 

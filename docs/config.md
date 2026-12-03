@@ -30,6 +30,7 @@ Network rules are `allow`, `ask` or `deny`; `ask` with no interactive terminal m
 | `models.thermal_limit` | one of `off`, `moderate`, `heavy` | `"moderate"` | macOS thermal pressure at which local generation slows down to let the laptop cool |
 | `models.seed` | int \| None | `None` | fixed sampling seed for reproducible runs (benchmarks); unset: a fresh one each process |
 | `models.reasoning` | one of `auto`, `low`, `medium`, `high` | `"auto"` | how hard a reasoning model thinks per agent step: auto is medium, high right after a failed edit or error (the template default can be the most expensive level) |
+| `models.performance` | one of `quiet`, `balanced`, `maximum` | `"balanced"` | what the machine is for right now: quiet caps context and paces from moderate pressure, balanced uses the configured values, maximum never pauses for heat (docs/guide.md) |
 | `network.remote_inference` | one of `allow`, `ask`, `deny` | `"deny"` |  |
 | `network.github` | one of `allow`, `ask`, `deny` | `"ask"` |  |
 | `network.git_remote` | one of `allow`, `ask`, `deny` | `"ask"` |  |

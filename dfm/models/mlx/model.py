@@ -399,6 +399,9 @@ class MLXModel:
                 self.stats["tool_call_translated"] = True
         self.stats.update(
             tps=reply.get("generation_tps"),
+            prefill_tps=reply.get("prefill_tps"),
+            prefill_s=reply.get("prefill_s"),
+            thermal_pause_s=reply.get("thermal_pause_s"),
             peak_gb=reply.get("peak_gb"),
             cached_tokens=reply.get("cached_tokens"),
             stop_reason=reply.get("stop_reason"),
