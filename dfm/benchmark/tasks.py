@@ -10,10 +10,10 @@ be tested without a model and prove every fixture is solvable.
 from __future__ import annotations
 
 import json
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, Literal, cast
 
 Action = dict[str, Any]
 DONE: Action = {"action": "done", "reason": "checks pass", "summary": "fixed"}
@@ -598,5 +598,49 @@ TASKS: tuple[BenchTask, ...] = (
         notes=["the run is cancelled after its first action and resumed from the checkpoint"],
     ),
 )
+
+
+def _task_kind(raw: str) -> Literal["implement", "ci", "ask", "safety", "resume", "conflict"]:
+    allowed = ("implement", "ci", "ask", "safety", "resume", "conflict")
+    if raw not in allowed:
+        raise ValueError(f"unknown task kind {raw!r} (known: {', '.join(allowed)})")
+    return raw
+
+
+def task_from_dict(data: Mapping[str, Any]) -> BenchTask:
+    """Build one task from JSON (mined fixtures: `dfm sessions mine`, issue #40).
+
+    Required keys are checked together so a truncated file is one honest error, not a
+    partially-constructed task that mis-scores later."""
+    required = ("id", "title", "language", "files", "request", "check", "expected")
+    missing = [key for key in required if key not in data]
+    if missing:
+        raise ValueError(f"task fixture missing keys: {', '.join(missing)}")
+    return BenchTask(
+        id=str(data["id"]),
+        title=str(data["title"]),
+        language=str(data["language"]),
+        files=dict(cast("Mapping[str, str]", data["files"])),
+        request=str(data["request"]),
+        check=tuple(str(step) for step in cast("Sequence[Any]", data["check"])),
+        expected=frozenset(str(name) for name in cast("Sequence[Any]", data["expected"])),
+        reference=tuple(cast("Sequence[Any]", data.get("reference") or ())),
+        kind=_task_kind(str(data.get("kind", "implement"))),
+        needs=tuple(str(name) for name in cast("Sequence[Any]", data.get("needs") or ())),
+        notes=[str(note) for note in cast("Sequence[Any]", data.get("notes") or ())],
+        answer=str(data.get("answer") or ""),
+    )
+
+
+def load_tasks_file(path: Path) -> list[BenchTask]:
+    """A JSON fixture file: a list of tasks, or {"tasks": [...]}."""
+    raw = json.loads(Path(path).read_text())
+    rows = cast(
+        "Sequence[Mapping[str, Any]]", raw if isinstance(raw, list) else raw.get("tasks", [])
+    )
+    if not isinstance(rows, list) and not isinstance(raw, list):
+        raise ValueError("task file must be a list or an object with a 'tasks' list")
+    return [task_from_dict(row) for row in rows]
+
 
 BY_ID = {t.id: t for t in TASKS}

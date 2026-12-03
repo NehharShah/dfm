@@ -8,7 +8,7 @@ from typing import Annotated
 import typer
 
 from dfm.cli.common import JsonOption, RepoOption, closing, console, make_runtime
-from dfm.cli.headless import EXIT_ERROR, exit_code_for
+from dfm.cli.headless import EXIT_ERROR, EXIT_UNVERIFIED, exit_code_for
 from dfm.orchestration.agent import outcome_payload
 from dfm.orchestration.implement import ImplementOptions
 from dfm.orchestration.implement import implement as run_implement
@@ -67,6 +67,10 @@ def implement(
             min=1,
         ),
     ] = 1,
+    record: Annotated[
+        bool,
+        typer.Option("--record", help="Record this session's model calls as a replayable tape."),
+    ] = False,
     as_json: JsonOption = False,
 ) -> None:
     """Make the change, run the checks, and report only what was verified."""
@@ -105,6 +109,7 @@ def implement(
                     worktree=worktree,
                     max_steps=max_steps,
                     allow_generated_edits=allow_generated,
+                    record=record,
                 ),
             )
         except ToolError as exc:
@@ -230,6 +235,65 @@ async def _go_attempts(
         denials=denials,
         failed=outcome.status == "failed",
     )
+
+
+def replay(
+    ctx: typer.Context,
+    tape: Annotated[Path, typer.Argument(help="A `<session>.tape.jsonl` file.")],
+    repo: RepoOption = None,
+    max_steps: Annotated[int, typer.Option("--max-steps")] = 25,
+    as_json: JsonOption = False,
+) -> None:
+    """Replay a recorded tape against the current harness; report divergences (no model)."""
+    rt = make_runtime(ctx, repo, f"replay of {tape.name}", "implement")
+
+    async def go() -> int:
+        try:
+            result = await run_implement(
+                rt,
+                f"replay of {tape.name}",
+                ImplementOptions(worktree=True, max_steps=max_steps, replay_tape=tape),
+            )
+        except ToolError as exc:
+            await rt.close("failed", str(exc))
+            console.print(f"[red]error:[/red] {exc}")
+            return EXIT_ERROR
+        except BaseException:
+            await rt.close("failed")
+            raise
+        await rt.close(result.outcome.session_status, result.outcome.summary)
+        divergences = result.divergences
+        if as_json:
+            typer.echo(
+                json.dumps(
+                    {
+                        "identical": not divergences,
+                        "divergences": divergences,
+                        "session": rt.session.id,
+                        "status": str(result.outcome.status),
+                    },
+                    indent=2,
+                )
+            )
+        elif not divergences:
+            console.print(
+                "[bold green]identical[/bold green]: the current harness asked for and "
+                "understood exactly what the tape recorded"
+            )
+        else:
+            console.print(f"[bold]{len(divergences)} divergence(s):[/bold]")
+            for line in divergences:
+                console.print(f"  - {line}")
+        if divergences:
+            return EXIT_UNVERIFIED  # behaviour changed: the run cannot claim itself identical
+        return exit_code_for(
+            result.outcome.status,
+            changed=result.outcome.changed,
+            denials=0,
+            failed=result.outcome.status == "failed",
+        )
+
+    raise typer.Exit(asyncio.run(go()))
 
 
 def resume(
