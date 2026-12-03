@@ -42,7 +42,8 @@ Decision (`dfm/interactive/`):
   (`<data>/prompt_history`, mode 0600) and slash-command completion. Rich draws the output.
 
 Not in this slice: streaming model text while it thinks, conversation history for questions,
-switching models within a session, and `dfm commit`.
+and switching models within a session. (`dfm commit` and `dfm switch` arrived later, with
+issue #26: the developer-requested Git workflows, gates intact.)
 
 Consequences: requests in one session share one session approval set, as within one
 `dfm implement` run; `dfm resume` starts with none. The history file holds what the developer
