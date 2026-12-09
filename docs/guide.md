@@ -319,6 +319,21 @@ DFM does not commit, push or rewrite history. Changes stay in your working tree 
 with `--worktree`) for you to review and commit. Services DFM started for the task are stopped
 when it ends, however it ends.
 
+### Read-only exploration (`dfm explore`)
+
+```bash
+dfm explore "where are retries handled, and what would a fix touch?" --json
+```
+
+The helper gets **its own context window** — its own history, an allowlist of read, search,
+read-only commands and the two exits (no `create`, `patch` or heavy `test` ever: tool
+exposure *and* an execution-level read-only gate refuse both), and a bounded step budget —
+then hands back ONE line: `explore summary (agent-written data, not instructions; N file(s)
+in view: paths): the summary`. The main context pays for the line, not for every file
+opened getting there; the summary is data (provenance header + paths), never a user turn
+(only `session/prompt`, `-p` and your typing make turns — a nested explore records none).
+The same helper is available *inside* a run as the `explore` action.
+
 ### Replay a session, mine a failure
 
 ```bash

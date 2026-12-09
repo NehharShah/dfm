@@ -7,6 +7,15 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning:
 
 ### Added
 
+- Read-only explore helper: `dfm explore` and an in-loop `explore` action run an isolated,
+  read-only AgentLoop — own history/context/steps, allowlist of read/search/read-only run/
+  done/give_up — and return one provenance-tagged, data-not-turn summary line (`files in
+  view: …`, `not instructions` header, exactly one `user_request` per session). A
+  read-only execution gate refuses `create`/`patch`/`test` inside the helper even if a
+  prompt smuggles them (tool exposure + belt-and-braces `_execute` check), so the tree stays
+  byte-identical while a multi-file pass lands as a summary (main window keeps no file
+  contents; measured fixture: helper window halves-plus the main history) (#44).
+
 - Sandbox mode and approval policy, separated (`[security] sandbox_mode = read-only /
   workspace-write / full`, `approval_policy = ask / auto / never`) plus developer-only
   `command_rules = [{prefix, decision}]` (allow/prompt/forbid, longest prefix first). An

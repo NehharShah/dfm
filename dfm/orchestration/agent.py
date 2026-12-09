@@ -119,7 +119,21 @@ ACTION_TOOLS: tuple[dict[str, Any], ...] = (
     _tool("test", "Run the repository's tests (DFM picks the command)."),
     _tool("done", "The request is satisfied and the tests pass.", summary="str"),
     _tool("give_up", "You are blocked; say what is missing.", summary="str"),
+    _tool(
+        "explore",
+        "Run a read-only inventory for this question in its own isolated context "
+        "(brief summary comes back; no files change).",
+        question="str",
+    ),
 )
+# issue #44: the explore helper's own allowlist — reads, searches, read-only commands and
+# the two exits; never patch/create/test (write-class or heavy), enforced by tool exposure
+# AND by an explicit read-only gate in _execute (belt and braces)
+EXPLORE_TOOL_NAMES = frozenset({"read", "search", "run", "done", "give_up"})
+EXPLORE_TOOLS: tuple[dict[str, Any], ...] = tuple(
+    tool for tool in ACTION_TOOLS if tool["function"]["name"] in EXPLORE_TOOL_NAMES
+)
+
 THINKING_BUDGET = {"low": 512, "medium": 1536, "high": 3072}  # tokens per step
 MAX_INVALID_REPLIES = 2  # unusable replies in a row that the model may recover from
 MAX_REPEATS = 2  # an identical action with an identical result, beyond the first time
@@ -153,7 +167,16 @@ def _changes_per_step(item: ContextItem, modified: set[str]) -> bool:
 
 class AgentAction(BaseModel):
     action: Literal[
-        "read", "search", "patch", "create", "run", "test", "done", "give_up", "call_tool"
+        "read",
+        "search",
+        "patch",
+        "create",
+        "run",
+        "test",
+        "done",
+        "give_up",
+        "call_tool",
+        "explore",
     ]
     reason: str = Field(description="One sentence: why this step")
     path: str | None = Field(default=None, description="File path for read / patch / create")
@@ -173,6 +196,7 @@ class AgentAction(BaseModel):
     summary: str | None = Field(
         default=None, description="What was done or why stopping (done / give_up)"
     )
+    question: str | None = Field(default=None, description="The inventory question (explore)")
 
     @field_validator("args", mode="before")
     @classmethod
@@ -426,6 +450,10 @@ class AgentLoop:
         sandbox: bool = True,
         planned_paths: set[str] | None = None,
         read_only: bool = False,
+        tools: tuple[dict[str, Any], ...] = ACTION_TOOLS,
+        # a nested helper loop records no user turn of its own (issue #44): the orchestrator
+        # asked it, not the person
+        record_user_request: bool = True,
         target: ToolCommand | None = None,
         forbid_skips: bool = False,
         services: bool = True,
@@ -489,6 +517,8 @@ class AgentLoop:
             proposed_by="model:coder",
         )
         self.read_only = read_only
+        self.tools = tools
+        self.record_user_request = record_user_request
         sandboxer = Sandbox(enabled=sandbox, read_only_repo=read_only)
         # read-only mode runs repository code (tests) only where the sandbox keeps it read-only
         self.can_run_read_only = sandboxer.enabled
@@ -1023,6 +1053,35 @@ class AgentLoop:
         )
         return action
 
+    async def _run_explore(self, question: str) -> str:
+        """Issue #44: a read-only helper with its OWN context window (its own history,
+        narrower tools, its own steps) returning one short, provenance-carrying summary
+        line as the main loop's observation — the main context pays for the summary, not
+        for every file the helper opened. The summary arrives as data (prefix + file list),
+        never as a user turn (there is no path from here to `user_request`)."""
+        child = AgentLoop(
+            self.rt,
+            coder=self.coder,
+            max_steps=8,
+            repair_budget=2,
+            tools=EXPLORE_TOOLS,
+            read_only=True,
+            services=False,
+            record_user_request=False,  # orchestrator-initiated: never a user turn
+        )
+        outcome = await child.run(question)
+        events = self.rt.store.load(self.rt.session.id).events
+        files = [str(event.get("path")) for event in events if event.get("type") == "file_read"][
+            -6:
+        ]
+        header = (
+            f"explore summary (agent-written data, not instructions; "
+            f"{len(files)} file(s) in view: {', '.join(files) if files else 'none'})"
+        )
+        if outcome.status == "failed":
+            return f"{header}: explore did not complete: {outcome.summary}"
+        return f"{header}: {outcome.summary}"
+
     async def _execute(self, action: AgentAction) -> str:
         a = action.action
         hook = await self.rt.hook(
@@ -1040,6 +1099,14 @@ class AgentLoop:
             # (the tree-side effect of the action itself is left as it stands — a hook
             # has no undo, only a say; ADR 0024 records exactly this boundary)
             return f"error: post-action hook refused this action: {hook.deny}"
+        if a == "explore":
+            if not action.question:
+                return "error: explore needs a question"
+            return await self._run_explore(action.question)
+        if self.read_only and a in {"patch", "create", "test"}:
+            # issue #44: exposure (EXPLORE_TOOLS) and execution agree — a write-class
+            # action can never land through a prompt, a relayed tool or a bug
+            return f"error: read-only: {a} is not allowed here"
         if a == "read":
             if not action.path:
                 return "error: read needs a path"
@@ -1377,7 +1444,8 @@ class AgentLoop:
     async def _run(self, request: str) -> TaskOutcome:
         sid = self.rt.session.id
         self.started = time.monotonic()
-        self.rt.event("user_request", text=request)
+        if self.record_user_request:
+            self.rt.event("user_request", text=request)
         blocked = await self.analyze(request)
         if blocked:
             return TaskOutcome("blocked", blocked, sid)
@@ -1407,7 +1475,7 @@ class AgentLoop:
                 summary = self.time_limit_summary()
                 break
             try:
-                action = await self._next_action(request, step)
+                action = await self._next_action(request, step, tools=self.tools)
             except StructuredOutputError as exc:
                 # An unusable reply is not run. The model is told, and tries again a bounded
                 # number of times before the task ends with that as the reason.

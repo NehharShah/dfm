@@ -16,6 +16,7 @@ from dfm.cli.common import console
 from dfm.cli.config_cmd import config_app
 from dfm.cli.diff_cmd import diff
 from dfm.cli.doctor_cmd import doctor
+from dfm.cli.explore_cmd import explore
 from dfm.cli.git_cmd import commit, switch
 from dfm.cli.github_cmd import (
     comments,
@@ -56,6 +57,7 @@ app.add_typer(models_app, name="models")
 app.add_typer(memory_app, name="memory")
 app.command("doctor")(doctor)
 app.command("diff")(diff)
+app.command("explore")(explore)
 app.command("commit")(commit)
 app.command("switch")(switch)
 app.command("acp")(acp)
