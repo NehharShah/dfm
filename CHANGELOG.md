@@ -7,6 +7,14 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning:
 
 ### Added
 
+- `docs/hosts.md`: using DFM inside Orca worktrees (headless `-p --json` with the captured
+  stream shape and honest exit notes), Zed via `dfm acp` (handshake lines pasted verbatim
+  from a real stdio run), CI/scheduler recipes (`verify-receipt` exit-2 copy, `queue
+  run --require-ac` with `power=mains` output pasted), and memory/parallelism guidance
+  (daemon config observed (`models.daemon = managed`), preset concurrency from code and
+  tests; every path that needed weights or a provider is explicitly marked unverified-here,
+  per the issue's rule) (#45).
+
 - Read-only explore helper: `dfm explore` and an in-loop `explore` action run an isolated,
   read-only AgentLoop — own history/context/steps, allowlist of read/search/read-only run/
   done/give_up — and return one provenance-tagged, data-not-turn summary line (`files in
