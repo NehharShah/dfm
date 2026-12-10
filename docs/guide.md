@@ -572,6 +572,11 @@ classifier stays the last word there, so the file is preferences *among already-
 commands. In a session: `/mode` cycles the sandbox mode (every change is traced as
 `security_mode`), `/status` shows both knobs.
 
+### Inside other tools
+
+Orca worktrees, Zed's ACP agent, headless CI recipes — with command lines copied from the
+runs that produced them: see [hosts.md](hosts.md).
+
 ## Offline behaviour
 
 
